@@ -46,8 +46,9 @@ reasons behind a boundary, see [`docs/adr/`](../docs/adr/).
   JSON-RPC envelope helpers over `@a2a-js/sdk` types. JSON-RPC IDs are strings
   or numbers.
 - The `rovo` subpath narrows Rovo connector requests and formats task
-  responses. It recognizes the slash-style methods `message/send`, `tasks/get`,
-  `tasks/cancel`, and `tasks/resubscribe`.
+  responses. It recognizes the SDK 1.x JSON-RPC `SendMessage` and
+  `SendStreamingMessage` methods and preserves the slash-style methods
+  `message/send`, `tasks/get`, `tasks/cancel`, and `tasks/resubscribe`.
 
 ### Logging
 
@@ -72,8 +73,6 @@ assumed to:
   `/livez` and `/readyz` routes.
 - An authentication outcome observer on the Fastify adapter.
 - A typed accessor that returns verified context from an A2A user.
-- Recognition of the SDK 1.x send methods (`SendMessage`,
-  `SendStreamingMessage`) in the Rovo request guard.
 - A JSON-RPC error envelope with a null ID, which is what a parse-error reply
   needs.
 - A Jira polling presentation helper for task-status updates.

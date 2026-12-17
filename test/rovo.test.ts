@@ -1,11 +1,12 @@
 import {
   type Message,
   Role,
+  SendMessageRequest,
   type Task,
   TaskState,
   type TaskStatusUpdateEvent,
 } from "@a2a-js/sdk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   formatRovoAgentConnectorResponse,
   formatRovoAgentConnectorTaskResponse,
@@ -316,7 +317,80 @@ function makeTask(
   };
 }
 
+// Both SDK 1.x JSON-RPC transport methods encode params with SendMessageRequest.toJSON.
+// The two method names and returnImmediately flow are Jira consumer cases
+// (forge-remote-consumer-contracts.md, Stage 3; rovo-jira-polling-presentation.md).
+const sdkSendMethods = ["SendMessage", "SendStreamingMessage"] as const;
+
+function sdkSendRequest(method: (typeof sdkSendMethods)[number]) {
+  return {
+    jsonrpc: "2.0",
+    id: method === "SendMessage" ? "request-1" : 2,
+    method,
+    params: SendMessageRequest.toJSON({
+      tenant: "",
+      metadata: undefined,
+      message: {
+        ...makeMessage("message-1", [makeTextPart("hello")]),
+        role: Role.ROLE_USER,
+      },
+      configuration: {
+        acceptedOutputModes: ["text/plain"],
+        taskPushNotificationConfig: undefined,
+        returnImmediately: method === "SendMessage",
+      },
+    }),
+  };
+}
+
 describe("isRovoAgentConnectorRequest", () => {
+  it.each(sdkSendMethods)("recognizes an SDK-encoded %s request", (method) => {
+    const request: unknown = sdkSendRequest(method);
+    if (!isRovoAgentConnectorRequest(request) || request.method !== method) {
+      throw new Error(`Expected a ${method} request`);
+    }
+    expectTypeOf(request.params.message.role).toEqualTypeOf<
+      "ROLE_USER" | "ROLE_AGENT"
+    >();
+    expect(request.params.message.messageId).toBe("message-1");
+    const response = formatRovoAgentConnectorResponse(
+      request.id,
+      makeTask(),
+      "ctx-456",
+    );
+    expect(response).toMatchObject({
+      jsonrpc: "2.0",
+      id: method === "SendMessage" ? "request-1" : 2,
+      result: { task: { id: "task-123", contextId: "ctx-456" } },
+    });
+  });
+
+  it.each(sdkSendMethods)("rejects malformed %s params", (method) => {
+    const request = sdkSendRequest(method);
+    const message = { messageId: "message-1", role: "ROLE_USER" };
+    for (const params of [
+      {},
+      { message: null },
+      { message: { ...message, parts: [{ kind: "text" }] } },
+      { message: { ...message, parts: [{ text: 42 }] } },
+      {
+        message: {
+          ...message,
+          parts: [{ text: "hello", url: "https://example.com" }],
+        },
+      },
+      {
+        message: { ...message, parts: [{ text: "hello" }] },
+        configuration: { returnImmediately: "true" },
+      },
+    ]) {
+      expect(
+        isRovoAgentConnectorRequest({ ...request, params }),
+        JSON.stringify(params),
+      ).toBe(false);
+    }
+  });
+
   it("accepts a valid message/send request", () => {
     expect(
       isRovoAgentConnectorRequest({

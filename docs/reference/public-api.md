@@ -405,20 +405,29 @@ The initial update is never changed or removed. Repeated projection is safe, but
 callers should project each sequence once.
 This is not a general A2A lifecycle rule and does not apply to streaming.
 
-| Export                                                  | Kind     | Description                                                                  |
-| ------------------------------------------------------- | -------- | ---------------------------------------------------------------------------- |
-| `RovoPollingPresentationOptions`                        | type     | Options for opt-in Jira/Rovo polling projection.                             |
-| `projectRovoTaskStatusUpdates(events, options?)`        | function | Projects SDK `TaskStatusUpdateEvent` values without mutating the input.      |
-| `SendMessageParams`                                     | type     | Params for `message/send`.                                                   |
-| `GetTaskParams`                                         | type     | Params for `tasks/get`; contains `id` and optional `historyLength`.          |
-| `CancelTaskParams`                                      | type     | Params for `tasks/cancel`; contains `id`.                                    |
-| `ResubscribeTaskParams`                                 | type     | Params for `tasks/resubscribe`; contains `id`.                               |
-| `RovoAgentConnectorMethod`                              | type     | `"message/send"`, `"tasks/get"`, `"tasks/cancel"`, or `"tasks/resubscribe"`. |
-| `RovoAgentConnectorRequest`                             | type     | JSON-RPC request shape for supported Rovo/Jira remote-agent methods.         |
-| `RovoAgentConnectorResponse`                            | type     | A2A v1 `SendMessageResponse` JSON-RPC shape with the task at `result.task`.  |
-| `isRovoAgentConnectorRequest(request)`                  | function | Method and params shape predicate.                                           |
-| `formatRovoAgentConnectorTaskResponse(task, contextId)` | function | Formats an A2A task for connector responses.                                 |
-| `formatRovoAgentConnectorResponse(id, task, contextId)` | function | Formats the task and returns it at `result.task`, retaining the request ID.  |
+| Export                                                  | Kind     | Description                                                                 |
+| ------------------------------------------------------- | -------- | --------------------------------------------------------------------------- |
+| `RovoPollingPresentationOptions`                        | type     | Options for opt-in Jira/Rovo polling projection.                            |
+| `projectRovoTaskStatusUpdates(events, options?)`        | function | Projects SDK `TaskStatusUpdateEvent` values without mutating the input.     |
+| `SendMessageParams`                                     | type     | Params for `message/send`.                                                  |
+| `GetTaskParams`                                         | type     | Params for `tasks/get`; contains `id` and optional `historyLength`.         |
+| `CancelTaskParams`                                      | type     | Params for `tasks/cancel`; contains `id`.                                   |
+| `ResubscribeTaskParams`                                 | type     | Params for `tasks/resubscribe`; contains `id`.                              |
+| `RovoAgentConnectorMethod`                              | type     | Supported SDK 1.x and slash-style JSON-RPC method names.                    |
+| `RovoAgentConnectorRequest`                             | type     | JSON-RPC request shape for supported Rovo/Jira remote-agent methods.        |
+| `RovoAgentConnectorResponse`                            | type     | A2A v1 `SendMessageResponse` JSON-RPC shape with the task at `result.task`. |
+| `isRovoAgentConnectorRequest(request)`                  | function | Method and params shape predicate.                                          |
+| `formatRovoAgentConnectorTaskResponse(task, contextId)` | function | Formats an A2A task for connector responses.                                |
+| `formatRovoAgentConnectorResponse(id, task, contextId)` | function | Formats the task and returns it at `result.task`, retaining the request ID. |
+
+For `SendMessage` and `SendStreamingMessage`, the guard expects the SDK 1.x
+JSON-RPC wire shape: `params.message` has a nonempty `messageId`, an enum-name
+`role` (`ROLE_USER` or `ROLE_AGENT`), and nonempty `parts`, each with one of
+`text`, `raw`, `url`, or `data`. `params` may also carry `tenant`, `metadata`,
+and `configuration` (including `returnImmediately`). The guard narrows the
+original wire object; it does not decode it into an SDK `Message`, dispatch
+requests, or handle streaming. The existing slash-style inputs and task
+response formatter are unchanged.
 
 ## Non-Exported Surfaces
 

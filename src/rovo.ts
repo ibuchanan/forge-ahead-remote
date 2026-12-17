@@ -124,13 +124,10 @@ export interface ResubscribeTaskParams {
   id: string;
 }
 
-export type RovoAgentConnectorMethod =
-  "message/send" | "tasks/get" | "tasks/cancel" | "tasks/resubscribe";
-
-export interface RovoAgentConnectorRequest {
+interface LegacyRovoAgentConnectorRequest {
   jsonrpc: "2.0";
   id: string | number;
-  method: RovoAgentConnectorMethod;
+  method: "message/send" | "tasks/get" | "tasks/cancel" | "tasks/resubscribe";
   params:
     | SendMessageParams
     | GetTaskParams
@@ -141,7 +138,61 @@ export interface RovoAgentConnectorRequest {
 /** A2A v1 SendMessage response envelope containing a single task. */
 export type RovoAgentConnectorResponse = JsonRpcResponse<{ task: Task }>;
 
+const jsonObjectSchema = z.record(z.string(), z.unknown());
+const sdkWirePartSchema = z
+  .object({
+    text: z.string().optional(),
+    raw: z.string().optional(),
+    url: z.string().optional(),
+    data: z.unknown().optional(),
+    metadata: jsonObjectSchema.optional(),
+    filename: z.string().optional(),
+    mediaType: z.string().optional(),
+  })
+  .refine(
+    ({ text, raw, url, data }) =>
+      [text, raw, url, data].filter((value) => value !== undefined).length ===
+      1,
+  );
+
+const sdkSendRequestSchema = z
+  .object({
+    ...JsonRpcEnvelopeFields,
+    method: z.literal(["SendMessage", "SendStreamingMessage"]),
+    params: z
+      .object({
+        tenant: z.string().optional(),
+        message: z.object({
+          messageId: z.string().min(1),
+          role: z.literal(["ROLE_USER", "ROLE_AGENT"]),
+          parts: z.array(sdkWirePartSchema).min(1),
+          contextId: z.string().optional(),
+          taskId: z.string().optional(),
+          metadata: jsonObjectSchema.optional(),
+          extensions: z.array(z.string()).optional(),
+          referenceTaskIds: z.array(z.string()).optional(),
+        }),
+        configuration: z
+          .object({
+            acceptedOutputModes: z.array(z.string()).optional(),
+            historyLength: z.number().int().optional(),
+            returnImmediately: z.boolean().optional(),
+            taskPushNotificationConfig: jsonObjectSchema.optional(),
+          })
+          .optional(),
+        metadata: jsonObjectSchema.optional(),
+      })
+      .strict(),
+  })
+  .strict();
+
+export type RovoAgentConnectorRequest =
+  LegacyRovoAgentConnectorRequest | z.infer<typeof sdkSendRequestSchema>;
+
+export type RovoAgentConnectorMethod = RovoAgentConnectorRequest["method"];
+
 const RovoAgentConnectorRequestSchema = z.union([
+  sdkSendRequestSchema,
   z
     .object({
       ...JsonRpcEnvelopeFields,
