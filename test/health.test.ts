@@ -5,9 +5,33 @@ import {
   defineHealthCheck,
   type HealthCheckContext,
   runHealthMonitor,
+  toHealthHttpResponse,
 } from "../src/health.js";
 
 afterEach(() => vi.useRealTimers());
+
+describe("toHealthHttpResponse", () => {
+  it.each([
+    ["pass", 200],
+    ["warn", 200],
+    ["fail", 503],
+  ] as const)(
+    "maps %s to HTTP %i with the full report",
+    (overallStatus, status) => {
+      const report = {
+        appVersion: "1.2.3",
+        environment: "production",
+        timestamp: "2026-12-17T00:00:00.000Z",
+        overallStatus,
+        checks: {
+          database: { name: "database", status: overallStatus, latencyMs: 5 },
+        },
+      };
+
+      expect(toHealthHttpResponse(report)).toEqual({ status, body: report });
+    },
+  );
+});
 
 describe("runHealthMonitor", () => {
   it("reuses a readiness report until its TTL expires", async () => {

@@ -29,6 +29,14 @@ export interface SystemHealthReport extends HealthMetadata {
   readonly checks: Readonly<Record<string, ComponentHealth>>;
 }
 
+/** Map a health report to an HTTP response without sending it. */
+export function toHealthHttpResponse(report: SystemHealthReport): {
+  status: 200 | 503;
+  body: SystemHealthReport;
+} {
+  return { status: report.overallStatus === "fail" ? 503 : 200, body: report };
+}
+
 export interface HealthCheckContext extends HealthMetadata {
   readonly signal?: AbortSignal;
 }

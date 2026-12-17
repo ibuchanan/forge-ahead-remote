@@ -3,7 +3,7 @@ import {
   type ServerCallContextBuilder,
   type User,
 } from "@a2a-js/sdk/server";
-import type { Request, RequestHandler } from "express";
+import { type Request, type RequestHandler, Router } from "express";
 import { notifyAuthOutcome, type OnAuthOutcome } from "./auth-outcome";
 import { extractCloudId } from "./cloud-id";
 import {
@@ -12,12 +12,38 @@ import {
   getForgeApiBaseUrl,
 } from "./context";
 import {
+  type HealthCheckMode,
+  type HealthMonitor,
+  runHealthMonitor,
+  toHealthHttpResponse,
+} from "./health";
+import {
   type ForgeRemoteRequestHeaders,
   toHttpAuthFailureResponse,
   validateAuthConfiguration,
   type ValidateAuthHeaderOptions,
   validateForgeRemoteRequest,
 } from "./verify";
+
+/** Serve liveness and readiness probes without adding authentication. */
+export function createHealthRouter(monitor: HealthMonitor): Router {
+  const router = Router();
+  const probe =
+    (mode: HealthCheckMode): RequestHandler =>
+    async (_req, res, next) => {
+      try {
+        const report = await runHealthMonitor(monitor, { mode });
+        const { status, body } = toHealthHttpResponse(report);
+        res.status(status).json(body);
+      } catch (error) {
+        next(error);
+      }
+    };
+
+  router.get("/livez", probe("live"));
+  router.get("/readyz", probe("ready"));
+  return router;
+}
 
 /**
  * Express request type that carries the verified Forge Remote Context.

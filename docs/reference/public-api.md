@@ -291,6 +291,10 @@ latency in milliseconds, with optional `error` and JSON-safe `details`. Use only
 public-safe check results and metadata: the monitor does not scrub caller-supplied
 values. It never reads FIT claims or request data and does not serve HTTP.
 
+`toHealthHttpResponse(report)` returns `{ status, body }` without sending a
+response. `pass` and `warn` map to HTTP `200`; `fail` maps to HTTP `503`.
+The body is the full `SystemHealthReport`, including any degradation details.
+
 ## Logging Exports
 
 `@forge-ahead/remote/logging` creates structured values only. It never selects or writes to a logging sink.
@@ -401,6 +405,31 @@ as well as legacy Jira site ARIs. It does not interpret ARIs for other products
 or use Bitbucket's `context.workspaceId` as a Cloud ID. A missing or malformed
 Cloud ID leaves `tenant` undefined. Reject tenant-scoped requests before reading
 or writing data if `tenant` is undefined; do not fall back to a shared tenant.
+
+### Health probes
+
+Import `createHealthRouter(monitor)` from `@forge-ahead/remote/express` and
+mount it with `app.use(createHealthRouter(monitor))` to serve `GET /livez` and
+`GET /readyz`. The router uses the monitor's readiness cache settings and
+adds no authentication.
+
+To expose FIT-protected diagnostics instead, mount the router behind the
+existing middleware. This example protects both probes, including
+`GET /diagnostics/readyz`:
+
+```ts
+import {
+  createHealthRouter,
+  forgeRemoteAuthMiddleware,
+} from "@forge-ahead/remote/express";
+
+// trustedAppId is the full app ARI from trusted deployment configuration.
+app.use(
+  "/diagnostics",
+  forgeRemoteAuthMiddleware({ audience: trustedAppId }),
+  createHealthRouter(monitor),
+);
+```
 
 ## Fastify Exports
 

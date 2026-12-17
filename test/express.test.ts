@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildForgeRemoteContext } from "../src/context";
 import {
+  createHealthRouter,
   type ForgeRemoteRequest,
   forgeRemoteAuthMiddleware,
   forgeRemoteServerCallContextBuilder,
   forgeRemoteUserBuilder,
   getForgeRemoteContext,
 } from "../src/express";
+import { createHealthMonitor } from "../src/health";
 import type { ForgeRemoteAuthOutcome } from "../src/index";
 import {
   generateTestKeyPair,
@@ -61,6 +63,97 @@ function makeResponse(): MockResponse {
   };
   return res;
 }
+
+function probeHealth(
+  router: ReturnType<typeof createHealthRouter>,
+  url: string,
+) {
+  const res = makeResponse();
+  return new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+    res.json = (body) => {
+      resolve({ status: res.statusCode, body });
+      return res;
+    };
+    router(
+      makeRequest({ method: "GET", url }),
+      res as never,
+      (error?: unknown) => {
+        reject(error ?? new Error(`No health route for ${url}`));
+      },
+    );
+  });
+}
+
+describe("createHealthRouter", () => {
+  it.each([
+    ["/livez", "process", "live", "warn", 200],
+    ["/readyz", "database", "ready", "fail", 503],
+  ] as const)(
+    "serves %s without authentication",
+    async (path, name, mode, overallStatus, status) => {
+      const component = { name, status: overallStatus, latencyMs: 1 };
+      const otherCheck = vi.fn(async () => ({
+        name: "other",
+        status: "pass" as const,
+        latencyMs: 0,
+      }));
+      const monitor = createHealthMonitor({
+        appVersion: "1.2.3",
+        environment: "test",
+        now: () => 0,
+        checks: [
+          { name, mode: [mode], check: async () => component },
+          {
+            name: "other",
+            mode: [mode === "live" ? "ready" : "live"],
+            check: otherCheck,
+          },
+        ],
+      });
+
+      expect(await probeHealth(createHealthRouter(monitor), path)).toEqual({
+        status,
+        body: {
+          appVersion: "1.2.3",
+          environment: "test",
+          timestamp: "1970-01-01T00:00:00.000Z",
+          overallStatus,
+          checks: { [name]: component },
+        },
+      });
+      expect(otherCheck).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reuses cached readiness reports until the monitor's TTL expires", async () => {
+    let now = 0;
+    const check = vi.fn(async () => ({
+      name: "database",
+      status: "pass" as const,
+      latencyMs: 0,
+    }));
+    const router = createHealthRouter(
+      createHealthMonitor({
+        appVersion: "1.2.3",
+        environment: "test",
+        now: () => now,
+        readinessTtlMs: 10,
+        checks: [{ name: "database", mode: ["ready"], check }],
+      }),
+    );
+
+    const first = await probeHealth(router, "/readyz");
+    now = 9;
+    expect(await probeHealth(router, "/readyz")).toEqual(first);
+    expect(check).toHaveBeenCalledOnce();
+
+    now = 10;
+    expect((await probeHealth(router, "/readyz")).body).toMatchObject({
+      timestamp: "1970-01-01T00:00:00.010Z",
+    });
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+});
 
 function makeNext() {
   let called = false;
