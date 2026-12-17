@@ -1,5 +1,9 @@
 ## Unreleased
 
+- **Breaking:** HTTP authentication rejections now return a generic `401`
+  body. Log the original validator problem with `createRemoteAuthRejectedRecord`
+  to diagnose the specific reason. `500` and `502` responses are unchanged.
+
 - Use `getForgeApiBaseUrl` with each invocation's verified FIT to migrate to
   `app.tenantApiBaseUrl`. Forge will make `app.apiBaseUrl` return the tenant URL
   on June 15, 2027; retirement will be announced separately. Do not cache or

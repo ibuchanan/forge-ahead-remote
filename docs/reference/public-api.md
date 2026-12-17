@@ -214,6 +214,14 @@ use the resolver or URL explicitly given to them.
 
 ## Authentication Failures
 
+`toHttpAuthFailureResponse`, the Express middleware, and the Fastify hook
+return the same `401` body for all authentication rejections: title
+`Unauthorized` and detail `Forge Remote authentication failed`. Do not send a
+validator's `result.error` directly to a client. Pass it to
+`createRemoteAuthRejectedRecord` and emit the record with your application
+logger; its `problem.detail` retains the specific reason. See
+[Debug Forge Invocation Token Validation](../how-to-guides/debug-forge-invocation-token-validation.md).
+
 | Condition                                                      | Status |
 | -------------------------------------------------------------- | ------ |
 | Missing or malformed Authorization header                      | `401`  |

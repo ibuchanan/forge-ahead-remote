@@ -1,9 +1,9 @@
-import { StandardError } from "@forge-ahead/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   toHttpAuthFailureResponse,
   validateForgeRemoteRequest,
 } from "../src/index";
+import { createRemoteAuthRejectedRecord } from "../src/logging";
 import {
   TEST_APP_ID,
   generateTestKeyPair,
@@ -23,14 +23,35 @@ function expectProblem(
 }
 
 describe("toHttpAuthFailureResponse", () => {
-  it("returns the problem's status and the problem itself as the body", () => {
-    const problem = StandardError.getOrDefault(401)
-      .error("Missing Authorization header")
-      ._unsafeUnwrapErr();
+  it("returns the same 401 body for different rejections but keeps their reasons in logs", async () => {
+    const missing = await validateForgeRemoteRequest({ headers: {} });
+    const malformed = await validateForgeRemoteRequest({
+      headers: { authorization: "Bearer not-a-jwt" },
+    });
+    const missingProblem = missing._unsafeUnwrapErr();
+    const malformedProblem = malformed._unsafeUnwrapErr();
+    const missingResponse = toHttpAuthFailureResponse(missingProblem);
 
-    const response = toHttpAuthFailureResponse(problem);
-
-    expect(response).toEqual({ status: 401, body: problem });
+    expect(missingResponse).toEqual({
+      status: 401,
+      body: {
+        type: "https://httpstatuses.io/401",
+        title: "Unauthorized",
+        status: 401,
+        detail: "Forge Remote authentication failed",
+      },
+    });
+    expect(toHttpAuthFailureResponse(malformedProblem)).toEqual(
+      missingResponse,
+    );
+    expect(
+      createRemoteAuthRejectedRecord({ problem: missingProblem }).problem
+        .detail,
+    ).toBe("Missing or malformed Authorization header");
+    expect(
+      createRemoteAuthRejectedRecord({ problem: malformedProblem }).problem
+        .detail,
+    ).toBe("Forge Invocation Token is not a well-formed JWT");
   });
 });
 

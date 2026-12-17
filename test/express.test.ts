@@ -117,7 +117,8 @@ describe("forgeRemoteAuthMiddleware", () => {
     expect(res.body).toEqual(
       expect.objectContaining({
         status: 401,
-        detail: "Missing or malformed Authorization header",
+        title: "Unauthorized",
+        detail: "Forge Remote authentication failed",
       }),
     );
   });

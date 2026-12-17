@@ -66,7 +66,8 @@ describe("forgeRemoteAuthHook", () => {
     expect(response.statusCode).toBe(401);
     expect(response.json()).toMatchObject({
       status: 401,
-      detail: "Missing or malformed Authorization header",
+      title: "Unauthorized",
+      detail: "Forge Remote authentication failed",
     });
     expect(routeWasCalled).toBe(false);
     await app.close();

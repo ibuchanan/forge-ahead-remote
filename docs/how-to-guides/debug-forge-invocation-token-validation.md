@@ -10,8 +10,11 @@ or `forgeRemoteAuthMiddleware`.
 
 ## Return the library's Problem Details response
 
-Map the result directly at the HTTP boundary.
-Do not replace its `detail` with a generic authentication error.
+Use `toHttpAuthFailureResponse` at the HTTP boundary rather than sending
+`result.error` directly. Clients always get `401 Unauthorized` with the
+same detail, `Forge Remote authentication failed`. Pass the original problem
+(not the mapped response body) to the rejected-authentication log builder so
+operators can diagnose the failure.
 
 ```ts
 import {
@@ -111,7 +114,12 @@ sinks, retention, and sampling remain application-owned.
 
 ## Diagnose the reported failure
 
-| Status and detail                                                      | Check                                                                                                                          | Likely owner                                |
+For a `401`, search for `remote.auth.rejected` using the request or trace ID.
+Compare the record's `problem.detail` with the table below, not the client
+response. For `500` and `502`, use the status to distinguish application and
+JWKS retrieval failures.
+
+| Status and logged detail                                               | Check                                                                                                                          | Likely owner                                |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
 | `401` — `Missing or malformed Authorization header`                    | Confirm the route is a Forge Remote invocation and receives `Authorization: Bearer <FIT>`.                                     | Route or Forge invocation configuration     |
 | `401` — `Forge Invocation Token is not a well-formed JWT`              | Check header forwarding or request mutation. A FIT must have three compact-JWT segments.                                       | Proxy or caller                             |
@@ -147,7 +155,8 @@ a missing `kid`,
 a different RSA key,
 an expired `exp`,
 or a forbidden issuer/audience
-should return the corresponding safe `401` diagnostic.
+should return a `401` with a specific validator diagnostic for logging.
+The mapped HTTP response is the same in all those cases.
 The built-in JWKS resolver returns `502` through the validator when retrieval
 fails. An unknown key is a `401`, and an unexpected error from a custom resolver
 or the replay callback is a `500`. For a `500`, check application-owned logs

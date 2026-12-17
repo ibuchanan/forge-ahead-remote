@@ -361,5 +361,16 @@ export interface HttpAuthFailureResponse {
 export function toHttpAuthFailureResponse(
   problem: ProblemDetails,
 ): HttpAuthFailureResponse {
+  if (problem.status === 401) {
+    return {
+      status: 401,
+      body: {
+        type: "https://httpstatuses.io/401",
+        title: "Unauthorized",
+        status: 401,
+        detail: "Forge Remote authentication failed",
+      },
+    };
+  }
   return { status: problem.status ?? 500, body: problem };
 }

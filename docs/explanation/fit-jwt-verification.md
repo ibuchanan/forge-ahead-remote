@@ -135,9 +135,9 @@ must still be rejected.
 
 ## Why the failures are different
 
-A `401` means the remote received a token it cannot trust.
-The package reports safe distinctions
-between a malformed token,
+A `401` means the request could not be authenticated. The HTTP response is
+intentionally generic. The rejected-authentication log record preserves safe
+distinctions between a malformed token,
 an unsupported algorithm,
 a missing key ID,
 an unknown key,
