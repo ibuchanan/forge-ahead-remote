@@ -54,13 +54,14 @@ npm run build
   that test and API names should match.
 - `docs/tutorials/`, `docs/how-to-guides/`, `docs/reference/`, and
   `docs/explanation/` hold Diataxis-shaped user documentation.
-- `specs/` holds the remaining capability plans, active implementation specs,
-  and vendored reference implementations. It is excluded from build, lint, and
-  test.
+- `specs/` holds specifications of what the package does today. Update the
+  relevant spec in the same change that lands a capability. Planned work lives
+  in tickets, not here. It is excluded from build, lint, and test.
 
 ## Public Boundaries
 
 Keep each public entrypoint narrow:
+
 - Root exports stay focused on Forge Remote authentication plus the pure JWT and
   context helpers already re-exported from `src/index.ts`.
 - `@forge-ahead/remote/jwt` and `@forge-ahead/remote/context` stay
@@ -85,6 +86,7 @@ to deeper docs without duplicating full tutorials, how-to guides, reference
 tables, or architecture explanations.
 
 When adding or changing a public capability:
+
 1. Update the source and package-boundary tests.
 2. Update [docs/reference/public-api.md](docs/reference/public-api.md) for new
    entrypoints, exports, presets, or intentionally absent surfaces.

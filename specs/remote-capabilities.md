@@ -1,0 +1,94 @@
+# Forge Remote capabilities: current state
+
+This document records what `@forge-ahead/remote` does today and the boundaries
+it holds. It describes the repository as it is, not as it is planned to be.
+Planned work is tracked as tickets outside this document; when a ticket lands,
+update the relevant section here in the same change.
+
+For exports and signatures, the [Public API Reference](../docs/reference/public-api.md)
+is authoritative. For terminology, see [`CONTEXT.md`](../CONTEXT.md). For the
+reasons behind a boundary, see [`docs/adr/`](../docs/adr/).
+
+## Shipped capabilities
+
+### Authentication
+
+- Verifies Forge Invocation Tokens against Atlassian's JWKS and returns a
+  framework-neutral Forge Remote Context.
+- Binds a verified token to a trusted app ID taken from configuration, never from
+  a token claim, and requires time-bound claims.
+- Validates Forge trust configuration, can allow-list Forge environments and
+  installations, and offers an opt-in replay check.
+- Routes Isolated Cloud tokens to trusted JWKS sources.
+- Distinguishes authentication rejections from verification infrastructure
+  failures. HTTP mapping returns a generic `401` body for rejections and reserves
+  `502` for JWKS retrieval failures.
+- Treats forwarded OAuth tokens as opaque values with a kind (system or user).
+
+### Request context
+
+- Builds a Forge Remote Context from a verified token plus optional forwarded
+  tokens, without retaining raw request headers.
+- Reads the API base URL from the verified token, preferring the tenant URL over
+  the legacy URL.
+- Extracts a cloud ID from a bare UUID or a legacy Jira site ARI.
+
+### Invocation contracts
+
+- Declares Remote Invocation Contracts with presets for Custom UI, backend
+  function, async event, scheduled trigger, and external invocations.
+- Validates incoming authentication and forwarded-token requirements only,
+  returning Problem Details results and narrowed matches.
+
+### Remote-agent helpers
+
+- The `a2a` subpath carries task-state, stream-response, signal-mapping, and
+  JSON-RPC envelope helpers over `@a2a-js/sdk` types. JSON-RPC IDs are strings
+  or numbers.
+- The `rovo` subpath narrows Rovo connector requests and formats task
+  responses. It recognizes the slash-style methods `message/send`, `tasks/get`,
+  `tasks/cancel`, and `tasks/resubscribe`.
+
+### Logging
+
+- The `logging` subpath builds whitelist-only structured records, including
+  authentication accepted and rejected records. It writes to no sink and does
+  not depend on a logging library.
+
+### Framework adapters
+
+- The `express` subpath provides FIT validation middleware plus an A2A user
+  builder and call-context builder.
+- The `fastify` subpath provides a FIT validation hook.
+
+## Not present today
+
+These capabilities do not exist in the package, and nothing here should be
+assumed to:
+
+- A health-check subpath: no report types, monitor, readiness cache, or
+  `/livez` and `/readyz` routes.
+- An observer for authentication outcomes on either framework adapter. A
+  consumer cannot see a rejection except through the HTTP response.
+- A typed accessor that returns verified context from an A2A user.
+- Recognition of the SDK 1.x send methods (`SendMessage`,
+  `SendStreamingMessage`) in the Rovo request guard.
+- A JSON-RPC error envelope with a null ID, which is what a parse-error reply
+  needs.
+- A Jira polling presentation helper for task-status updates.
+- Product API access with forwarded tokens, system-token lifecycle handling,
+  and Forge storage or secrets helpers.
+
+## Boundaries that hold
+
+- The core is Sans-IO and framework-neutral. Framework adapters live only in
+  their dedicated subpaths, and the core pulls in no framework types.
+- Public entrypoints stay narrow. The import rules for each subpath are in
+  [`DEVELOPMENT.md`](../DEVELOPMENT.md) and enforced by package-boundary tests.
+- Forwarded tokens stay opaque to authentication. Nothing decodes or trusts
+  their claims.
+- The library owns no concrete logger, log retention, request-body logging, SSE
+  transport writer, or generic A2A server framework.
+- The library owns no classic Forge function, webtrigger, or event helpers, and
+  no user-facing A2A task orchestration.
+- Forge manifest `baseUrl` and `inScopeEUD` configuration are out of scope.
