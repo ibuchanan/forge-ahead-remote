@@ -21,22 +21,13 @@ import {
 
 const result = await validateForgeRemoteRequest({
   audience: configuredForgeAppId, // from trusted server settings
-  headers: { authorization: request.headers.authorization },
+  headers: {
+    authorization: request.headers.authorization,
+    appSystemToken: request.headers["x-forge-oauth-system"],
+    appUserToken: request.headers["x-forge-oauth-user"],
+  },
 });
-
-if (result.isErr()) {
-  const { status, body } = toHttpAuthFailureResponse(result.error);
-  return sendResponse(status, body);
-}
 ```
-
-Record the response status,
-Problem Details `type`,
-and `detail` in your request telemetry.
-Do not record the Authorization header,
-the FIT,
-decoded claims,
-or JWKS key material.
 
 ## Emit the safe request narrative
 
@@ -45,37 +36,77 @@ your application-owned logger. Do not manually choose fields from a request or
 `ForgeRemoteContext`.
 
 ```ts
+import { log } from "@forge-ahead/logging";
+import { validateRemoteInvocationContract } from "@forge-ahead/remote/invocation";
 import {
   createRemoteAuthAcceptedRecord,
   createRemoteAuthRejectedRecord,
   createRemoteInvocationMatchedRecord,
   createRemoteInvocationMismatchedRecord,
   emitRemoteLogRecord,
+  type RemoteLogRecord,
 } from "@forge-ahead/remote/logging";
 
-const correlation = { requestId, traceId, spanId };
+const emit = (record: RemoteLogRecord) => emitRemoteLogRecord(log, record);
+const correlation = { requestId, traceId, spanId }; // supplied by the application
 
 if (result.isErr()) {
-  emitRemoteLogRecord(
-    logger,
-    createRemoteAuthRejectedRecord({ ...correlation, problem: result.error }),
-  );
-} else {
-  emitRemoteLogRecord(
-    logger,
-    createRemoteAuthAcceptedRecord({ ...correlation, context: result.value }),
-  );
+  emit(createRemoteAuthRejectedRecord({ ...correlation, problem: result.error }));
+  const { status, body } = toHttpAuthFailureResponse(result.error);
+  return sendResponse(status, body);
 }
+
+const context = result.value;
+emit(createRemoteAuthAcceptedRecord({ ...correlation, context }));
+
+// Use the contract declared for this route.
+const match = validateRemoteInvocationContract(context, contract);
+const invocation = { ...correlation, contract, forwardedTokens: context.forwardedTokens };
+if (match.isErr()) {
+  emit(createRemoteInvocationMismatchedRecord({ ...invocation, problem: match.error }));
+  return sendResponse(match.error.status, match.error);
+}
+emit(createRemoteInvocationMatchedRecord(invocation));
 ```
 
-For an accepted request, continue the same correlation through the route:
-1. `remote.auth.accepted` or `remote.auth.rejected`
-2. `remote.invocation.matched` or `remote.invocation.mismatched`
-3. `remote.a2a.signal.mapped` and `remote.a2a.stream.encoded`, when applicable
-4. `remote.a2a.completed` when the task reaches a terminal state
+For a matched A2A route, reuse `emit` and `correlation` at each lifecycle stage.
+For example, one terminal status update produces:
 
-Use the `createRemoteA2a*Record` builders for the final two stages. The adapter
-selects `debug`, `info`, or `warn` from the record level; logger selection,
+```ts
+import {
+  createRemoteA2aCompletedRecord,
+  createRemoteA2aSignalMappedRecord,
+  createRemoteA2aStreamEncodedRecord,
+} from "@forge-ahead/remote/logging";
+
+const ids = { ...correlation, taskId, contextId };
+// After mapping the provider-neutral signal:
+emit(
+  createRemoteA2aSignalMappedRecord({
+    ...ids,
+    signalCategory: "completed",
+    mappedKind: "task-state-update",
+    state: "completed",
+    final: true,
+  }),
+);
+// After encoding the stream envelope, if streaming:
+emit(
+  createRemoteA2aStreamEncodedRecord({
+    ...ids,
+    streamResponseKind: "task-status-update",
+  }),
+);
+// When the task reaches its terminal outcome:
+emit(createRemoteA2aCompletedRecord({ ...ids, state: "completed" }));
+```
+
+Search by `requestId` (or `traceId`) to follow `remote.auth.accepted` or
+`remote.auth.rejected`, then `remote.invocation.matched` or
+`remote.invocation.mismatched`, and finally `remote.a2a.signal.mapped`,
+`remote.a2a.stream.encoded` if streaming, and `remote.a2a.completed`.
+The adapter selects `debug`, `info`, or `warn` from the record level; enable
+`debug` in your logger to see the mapping and encoding events. Logger selection,
 sinks, retention, and sampling remain application-owned.
 
 ## Diagnose the reported failure

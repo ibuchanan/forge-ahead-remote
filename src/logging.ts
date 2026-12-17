@@ -346,16 +346,18 @@ export type RemoteLogRecord =
   | RemoteA2aStreamEncodedRecord
   | RemoteA2aCompletedRecord;
 
+type StructuredRemoteLogRecord = RemoteLogRecord & Record<string, unknown>;
+
 export interface RemoteLogRecordLogger {
-  debug(record: RemoteLogRecord): void;
-  info(record: RemoteLogRecord): void;
-  warn(record: RemoteLogRecord): void;
-  error(record: RemoteLogRecord): void;
+  debug(record: StructuredRemoteLogRecord): void;
+  info(record: StructuredRemoteLogRecord): void;
+  warn(record: StructuredRemoteLogRecord): void;
+  error(record: StructuredRemoteLogRecord): void;
 }
 
 export function emitRemoteLogRecord(
   logger: RemoteLogRecordLogger,
   record: RemoteLogRecord,
 ): void {
-  logger[record.level](record);
+  logger[record.level]({ ...record });
 }
