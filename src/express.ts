@@ -6,7 +6,11 @@ import {
 import type { Request, RequestHandler } from "express";
 import { notifyAuthOutcome, type OnAuthOutcome } from "./auth-outcome";
 import { extractCloudId } from "./cloud-id";
-import type { ForgeRemoteContext } from "./context";
+import {
+  type ForgeRemoteContext,
+  type ForwardedForgeToken,
+  getForgeApiBaseUrl,
+} from "./context";
 import {
   type ForgeRemoteRequestHeaders,
   toHttpAuthFailureResponse,
@@ -54,10 +58,18 @@ function readForwardedToken(
 }
 
 class ForgeRemoteUser implements User {
+  readonly #context: ForgeRemoteContext;
+
   constructor(
-    private readonly context: ForgeRemoteContext,
+    context: ForgeRemoteContext,
     private readonly principal: string | undefined,
-  ) {}
+  ) {
+    this.#context = context;
+  }
+
+  static contextOf(user: User | undefined): ForgeRemoteContext | undefined {
+    return user !== undefined && #context in user ? user.#context : undefined;
+  }
 
   get isAuthenticated(): boolean {
     return this.principal !== undefined;
@@ -68,8 +80,41 @@ class ForgeRemoteUser implements User {
   }
 
   get forgeRemoteContext(): ForgeRemoteContext {
-    return this.context;
+    return this.#context;
   }
+}
+
+/** Verified invocation data for outbound Jira callbacks. Not for logging. */
+export interface ForgeRemoteCallbackContext {
+  readonly cloudId?: string;
+  readonly invokerId?: string;
+  readonly apiBaseUrl?: string;
+  readonly userToken?: ForwardedForgeToken;
+}
+
+/**
+ * Read the callback inputs from an A2A user produced by the verified adapter.
+ * Missing inputs are omitted. This view carries a credential and is not a log
+ * projection.
+ */
+export function getForgeRemoteContext(
+  user: User | undefined,
+): ForgeRemoteCallbackContext | undefined {
+  const context = ForgeRemoteUser.contextOf(user);
+  if (context === undefined) {
+    return undefined;
+  }
+  const { fit, forwardedTokens } = context;
+  const cloudId = getInvocationCloudId(context);
+  const invokerId = getInvocationPrincipal(context);
+  const apiBaseUrl = getForgeApiBaseUrl(fit);
+  const userToken = forwardedTokens?.user;
+  return {
+    ...(cloudId !== undefined && { cloudId }),
+    ...(invokerId !== undefined && { invokerId }),
+    ...(apiBaseUrl !== undefined && { apiBaseUrl }),
+    ...(userToken !== undefined && { userToken }),
+  };
 }
 
 /**
@@ -144,11 +189,22 @@ export async function forgeRemoteUserBuilder(
   if (context === undefined) {
     return new UnauthenticatedUser();
   }
+  return new ForgeRemoteUser(context, getInvocationPrincipal(context));
+}
+
+function getInvocationPrincipal(
+  context: ForgeRemoteContext,
+): string | undefined {
   const principal = context.fit.principal;
-  return new ForgeRemoteUser(
-    context,
-    typeof principal === "string" && principal !== "" ? principal : undefined,
-  );
+  return typeof principal === "string" && principal !== ""
+    ? principal
+    : undefined;
+}
+
+function getInvocationCloudId(context: ForgeRemoteContext): string | undefined {
+  const fitContext = context.fit.context as { cloudId?: unknown } | undefined;
+  const id = fitContext?.cloudId;
+  return extractCloudId(typeof id === "string" ? id : undefined);
 }
 
 /**
@@ -158,17 +214,9 @@ export async function forgeRemoteUserBuilder(
  */
 export function forgeRemoteServerCallContextBuilder(): ServerCallContextBuilder {
   return (options) => {
-    const user = options.user;
-    let tenant: string | undefined;
-    if (user instanceof ForgeRemoteUser) {
-      const fitContext = user.forgeRemoteContext.fit.context as
-        | { cloudId?: unknown }
-        | undefined;
-      const cloudIdOrAri = fitContext?.cloudId;
-      tenant = extractCloudId(
-        typeof cloudIdOrAri === "string" ? cloudIdOrAri : undefined,
-      );
-    }
+    const context = ForgeRemoteUser.contextOf(options.user);
+    const tenant =
+      context === undefined ? undefined : getInvocationCloudId(context);
     return new ServerCallContext({ ...options, tenant });
   };
 }

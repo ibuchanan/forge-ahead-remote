@@ -12,13 +12,13 @@ export function getForgeApiBaseUrl(
   if (app === null || typeof app !== "object") {
     return undefined;
   }
-  const { tenantApiBaseUrl, apiBaseUrl } = app as Record<string, unknown>;
-  if (typeof tenantApiBaseUrl === "string" && tenantApiBaseUrl !== "") {
-    return tenantApiBaseUrl;
-  }
-  return typeof apiBaseUrl === "string" && apiBaseUrl !== ""
-    ? apiBaseUrl
-    : undefined;
+  const { tenantApiBaseUrl, apiBaseUrl, apiBaseURL } = app as Record<
+    string,
+    unknown
+  >;
+  return [tenantApiBaseUrl, apiBaseUrl, apiBaseURL].find(
+    (value): value is string => typeof value === "string" && value !== "",
+  );
 }
 
 export interface ForgeRemoteContextVerification {

@@ -5,6 +5,7 @@ import {
   forgeRemoteAuthMiddleware,
   forgeRemoteServerCallContextBuilder,
   forgeRemoteUserBuilder,
+  getForgeRemoteContext,
 } from "../src/express";
 import type { ForgeRemoteAuthOutcome } from "../src/index";
 import {
@@ -374,6 +375,104 @@ describe("forgeRemoteUserBuilder", () => {
 
     expect(user.isAuthenticated).toBe(false);
     expect(user.userName).toBe("");
+  });
+});
+
+describe("getForgeRemoteContext", () => {
+  it("returns undefined for unauthenticated SDK users and look-alikes", async () => {
+    const unauthenticated = await forgeRemoteUserBuilder(makeRequest());
+    const lookAlike = {
+      isAuthenticated: true,
+      userName: principal,
+      forgeRemoteContext: buildForgeRemoteContext({
+        fit: { principal },
+        verification: { audience },
+      }),
+    };
+    expect(getForgeRemoteContext(undefined)).toBeUndefined();
+    expect(getForgeRemoteContext(unauthenticated)).toBeUndefined();
+    expect(getForgeRemoteContext(lookAlike)).toBeUndefined();
+  });
+
+  it("omits missing callback fields without making them required for verification", async () => {
+    const user = await forgeRemoteUserBuilder(
+      makeRequest({
+        forgeRemoteContext: buildForgeRemoteContext({
+          fit: {},
+          verification: { audience },
+          forwardedSystemToken: "system-token",
+        }),
+      }),
+    );
+    expect(user.isAuthenticated).toBe(false);
+    expect(getForgeRemoteContext(user)).toStrictEqual({});
+  });
+
+  it.each([
+    { apiBaseUrl: "https://legacy.example.test" },
+    { apiBaseURL: "https://legacy.example.test" },
+  ])("exposes the legacy URL from %j under the same field", async (app) => {
+    const user = await forgeRemoteUserBuilder(
+      makeRequest({
+        forgeRemoteContext: buildForgeRemoteContext({
+          fit: { app },
+          verification: { audience },
+        }),
+      }),
+    );
+    expect(getForgeRemoteContext(user)).toStrictEqual({
+      apiBaseUrl: "https://legacy.example.test",
+    });
+  });
+
+  it("returns only the Jira callback inputs from a verified request's A2A user", async () => {
+    const keyPair = await generateTestKeyPair("callback-kid");
+    const token = await signTestJwt(
+      keyPair,
+      {
+        principal,
+        context: { cloudId: "ari:cloud:jira::site/tenant-123" },
+        app: {
+          id: audience,
+          tenantApiBaseUrl: "https://tenant.example.test/ex/jira/tenant-123",
+          apiBaseUrl: "https://legacy.example.test/ex/jira/tenant-123",
+          apiBaseURL:
+            "https://legacy-uppercase.example.test/ex/jira/tenant-123",
+        },
+      },
+      { audience },
+    );
+    const req = makeRequest({
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-forge-oauth-system": "system-token",
+        "x-forge-oauth-user": "user-token",
+      },
+    });
+    const { next, wasCalled } = makeNext();
+    await forgeRemoteAuthMiddleware({ audience, jwks: keyPair.jwks })(
+      req,
+      makeResponse() as never,
+      next,
+    );
+    expect(wasCalled()).toBe(true);
+
+    const callContext = forgeRemoteServerCallContextBuilder()({
+      user: await forgeRemoteUserBuilder(req),
+      headers: {},
+      extensions: undefined,
+    });
+    const callback = getForgeRemoteContext(callContext.user);
+    expect(callback).toStrictEqual({
+      cloudId: "tenant-123",
+      invokerId: principal,
+      apiBaseUrl: "https://tenant.example.test/ex/jira/tenant-123",
+      userToken: req.forgeRemoteContext?.forwardedTokens?.user,
+    });
+    expect(callback?.userToken).toBe(
+      req.forgeRemoteContext?.forwardedTokens?.user,
+    );
+    expect(callback?.userToken?.token).toBe("user-token");
   });
 });
 

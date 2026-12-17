@@ -75,9 +75,9 @@
 Import `getForgeApiBaseUrl` from `@forge-ahead/remote/context` or the root
 entrypoint. Call `getForgeApiBaseUrl(context.fit)` after validating each
 invocation. It returns `app.tenantApiBaseUrl` unchanged, falling back to
-`app.apiBaseUrl` when the tenant URL is unavailable. If neither claim provides
-an API base URL, it returns `undefined`; skip the outbound API call rather
-than using a default host.
+`app.apiBaseUrl` and then `app.apiBaseURL` when the tenant URL is unavailable.
+If none of those claims provides an API base URL, it returns `undefined`;
+skip the outbound API call rather than using a default host.
 
 Treat the base URL as opaque: append only the product API endpoint path.
 Do not cache it, normalize it, or reconstruct it from a site hostname or cloud
@@ -346,6 +346,19 @@ user's Atlassian account ID) as `userName`. If the principal is absent, empty,
 or not a string, `isAuthenticated` is `false` and `userName` is empty. This does
 not invalidate the verified Forge invocation or discard its tenant. Require an
 authenticated A2A user for operations that act on behalf of a user.
+
+`getForgeRemoteContext(user)` and its return type `ForgeRemoteCallbackContext`
+are exported from `@forge-ahead/remote/express`. Use the accessor on
+`ServerCallContext.user` to read `cloudId`, `invokerId`, `apiBaseUrl`, and the
+original typed forwarded `userToken`. It omits missing fields, prefers the
+tenant API base URL, and never substitutes the system token. It returns
+`undefined` for users not produced from a verified invocation, including the
+SDK's unauthenticated user. A verified invocation without a user principal
+can still provide tenant data, so check the callback inputs before acting on
+behalf of a user.
+
+This view is not a log projection: do not log it or its credential. Use
+`userToken.token` only for outbound authentication.
 
 The call-context builder accepts the bare UUID documented for Jira and Confluence in
 [Forge Remote essentials](https://developer.atlassian.com/platform/forge/remote/essentials/),
