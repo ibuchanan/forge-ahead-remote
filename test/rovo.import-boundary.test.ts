@@ -33,8 +33,27 @@ vi.mock("@forge-ahead/logging", () => {
   throw new Error("the rovo subpath must not import a logging package");
 });
 
+vi.mock("node:http", () => {
+  throw new Error("the rovo subpath must not import the HTTP runtime");
+});
+vi.mock("node:https", () => {
+  throw new Error("the rovo subpath must not import the HTTPS runtime");
+});
+vi.mock("@forge/kvs", () => {
+  throw new Error("the rovo subpath must not import Forge storage");
+});
+vi.mock("@a2a-js/sdk/server", () => {
+  throw new Error("the rovo subpath must not import the SDK server runtime");
+});
+vi.mock("@a2a-js/sdk/server/express", () => {
+  throw new Error("the rovo subpath must not import the SDK Express runtime");
+});
+
 describe("@forge-ahead/remote/rovo import boundary", () => {
-  it("loads without pulling in Forge Remote Context, storage-adjacent, or framework packages", async () => {
-    await expect(import("../src/rovo")).resolves.toBeTruthy();
+  it("exposes the polling projector without HTTP, storage, or SDK server modules", async () => {
+    const { projectRovoTaskStatusUpdates } = await import("../src/rovo");
+    expect(
+      projectRovoTaskStatusUpdates([], { returnImmediately: true }),
+    ).toEqual([]);
   });
 });

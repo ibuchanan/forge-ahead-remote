@@ -345,8 +345,19 @@ or writing data if `tenant` is undefined; do not fall back to a shared tenant.
 
 ## Rovo Exports
 
+**Jira/Rovo polling only.** `projectRovoTaskStatusUpdates` passes updates through
+unless you opt in with `{ returnImmediately: true }`. It compacts only adjacent
+`working` → `input-required` or `auth-required` pairs where both messages have
+exactly one non-blank text part. The progress text is prepended to the pause
+text, and the paired `working` update is omitted unless it is the initial update.
+The initial update is never changed or removed. Repeated projection is safe, but
+callers should project each sequence once.
+This is not a general A2A lifecycle rule and does not apply to streaming.
+
 | Export                                                  | Kind     | Description                                                                  |
 | ------------------------------------------------------- | -------- | ---------------------------------------------------------------------------- |
+| `RovoPollingPresentationOptions`                        | type     | Options for opt-in Jira/Rovo polling projection.                             |
+| `projectRovoTaskStatusUpdates(events, options?)`        | function | Projects SDK `TaskStatusUpdateEvent` values without mutating the input.      |
 | `SendMessageParams`                                     | type     | Params for `message/send`.                                                   |
 | `GetTaskParams`                                         | type     | Params for `tasks/get`; contains `id` and optional `historyLength`.          |
 | `CancelTaskParams`                                      | type     | Params for `tasks/cancel`; contains `id`.                                    |

@@ -40,10 +40,7 @@ function makeMessage(messageId: string, parts: Message["parts"] = []): Message {
   };
 }
 
-function makeStatusEvent(
-  state: TaskState,
-  text: string,
-): TaskStatusUpdateEvent {
+function makeStatusEvent(state: TaskState, text: string) {
   return {
     taskId: "task-123",
     contextId: "ctx-456",
@@ -56,7 +53,16 @@ function makeStatusEvent(
         metadata: { source: "agent" },
       },
     },
-  };
+  } satisfies TaskStatusUpdateEvent;
+}
+
+function expectUnchangedUpdates(source: readonly TaskStatusUpdateEvent[]) {
+  const result = projectRovoTaskStatusUpdates(source, immediate);
+  expect(result).not.toBe(source);
+  expect(result).toHaveLength(source.length);
+  for (const [index, event] of source.entries()) {
+    expect(result[index]).toBe(event);
+  }
 }
 
 describe("projectRovoTaskStatusUpdates", () => {
@@ -135,6 +141,131 @@ describe("projectRovoTaskStatusUpdates", () => {
     expect(Object.keys(once[1]?.status?.message?.metadata ?? {})).toEqual(
       expect.arrayContaining([expect.stringMatching(/^forge-ahead\//)]),
     );
+  });
+
+  it("compacts later input and auth pairs in order without losing the initial update", () => {
+    const initial = makeStatusEvent(TaskState.TASK_STATE_WORKING, "Starting");
+    const firstPause = makeStatusEvent(
+      TaskState.TASK_STATE_INPUT_REQUIRED,
+      "Pick a repo",
+    );
+    const progress = makeStatusEvent(
+      TaskState.TASK_STATE_WORKING,
+      "Checking access",
+    );
+    const auth = makeStatusEvent(
+      TaskState.TASK_STATE_AUTH_REQUIRED,
+      "Authorize",
+    );
+    const resumed = makeStatusEvent(
+      TaskState.TASK_STATE_WORKING,
+      "Reading settings",
+    );
+    const input = makeStatusEvent(
+      TaskState.TASK_STATE_INPUT_REQUIRED,
+      "Pick a branch",
+    );
+    const done = makeStatusEvent(TaskState.TASK_STATE_COMPLETED, "Done");
+    const source = [initial, firstPause, progress, auth, resumed, input, done];
+    const before = structuredClone(source);
+
+    const result = projectRovoTaskStatusUpdates(source, immediate);
+
+    expect(result).toHaveLength(5);
+    expect(result[0]).toBe(initial);
+    expect(
+      result
+        .slice(1, 4)
+        .map((event) => [
+          event.status?.state,
+          event.status?.message?.parts[0]?.content,
+        ]),
+    ).toEqual([
+      [
+        TaskState.TASK_STATE_INPUT_REQUIRED,
+        { $case: "text", value: "Starting\n\nPick a repo" },
+      ],
+      [
+        TaskState.TASK_STATE_AUTH_REQUIRED,
+        { $case: "text", value: "Checking access\n\nAuthorize" },
+      ],
+      [
+        TaskState.TASK_STATE_INPUT_REQUIRED,
+        { $case: "text", value: "Reading settings\n\nPick a branch" },
+      ],
+    ]);
+    expect(result[2]).not.toBe(auth);
+    expect(result[3]).not.toBe(input);
+    expect(result[4]).toBe(done);
+    expect(projectRovoTaskStatusUpdates(result, immediate)).toStrictEqual(
+      result,
+    );
+    expect(source).toStrictEqual(before);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["zero-part", []],
+    ["multipart", [makeTextPart("One"), makeTextPart("Two")]],
+    [
+      "non-text",
+      [{ ...makeTextPart(""), content: { $case: "data", value: {} } }],
+    ],
+    ["empty", [makeTextPart("")]],
+    ["whitespace-only", [makeTextPart(" \t\n")]],
+  ] satisfies [string, Message["parts"] | undefined][])(
+    "preserves a later pair when either message is %s",
+    (_name, parts) => {
+      const initial = makeStatusEvent(TaskState.TASK_STATE_SUBMITTED, "Queued");
+      const working = makeStatusEvent(
+        TaskState.TASK_STATE_WORKING,
+        "Checking access",
+      );
+      const pause = makeStatusEvent(
+        TaskState.TASK_STATE_AUTH_REQUIRED,
+        "Authorize",
+      );
+      const message =
+        parts === undefined ? undefined : makeMessage("ineligible", parts);
+
+      for (const source of [
+        [
+          initial,
+          { ...working, status: { ...working.status, message } },
+          pause,
+        ],
+        [initial, working, { ...pause, status: { ...pause.status, message } }],
+      ]) {
+        expectUnchangedUpdates(source);
+      }
+    },
+  );
+
+  it("does not compact across intervening states or reinterpret other state pairs", () => {
+    const queued = makeStatusEvent(TaskState.TASK_STATE_SUBMITTED, "Queued");
+    const working = makeStatusEvent(TaskState.TASK_STATE_WORKING, "Progress");
+    const input = makeStatusEvent(
+      TaskState.TASK_STATE_INPUT_REQUIRED,
+      "Choose",
+    );
+    const done = makeStatusEvent(TaskState.TASK_STATE_COMPLETED, "Done");
+    expectUnchangedUpdates([queued, input, working, done, input]);
+  });
+
+  it("preserves a later working update next to an already projected pause", () => {
+    const working = makeStatusEvent(
+      TaskState.TASK_STATE_WORKING,
+      "Checking access",
+    );
+    const pause = makeStatusEvent(
+      TaskState.TASK_STATE_AUTH_REQUIRED,
+      "Authorize",
+    );
+    const [, projectedPause] = projectRovoTaskStatusUpdates(
+      [working, pause],
+      immediate,
+    );
+    expectUnchangedUpdates([pause, working, projectedPause]);
   });
 
   it.each([

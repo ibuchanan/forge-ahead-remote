@@ -26,36 +26,28 @@ function singleTextPart(message: Message | undefined) {
   }
 }
 
-/**
- * Projects A2A task-status updates for Jira/Rovo polling, not streaming.
- * Set `returnImmediately` to compact an initial working-to-pause pair.
- * The first update is never changed or removed.
- */
-export function projectRovoTaskStatusUpdates(
-  events: readonly TaskStatusUpdateEvent[],
-  options?: RovoPollingPresentationOptions,
-): TaskStatusUpdateEvent[] {
-  const result = [...events];
-  if (options?.returnImmediately !== true) return result;
-
-  const [working, pause] = events;
+function compactPollingPair(
+  working: TaskStatusUpdateEvent,
+  pause: TaskStatusUpdateEvent | undefined,
+): TaskStatusUpdateEvent | undefined {
   const status = pause?.status;
   const message = status?.message;
   if (
-    working?.status?.state !== TaskState.TASK_STATE_WORKING ||
+    working.status?.state !== TaskState.TASK_STATE_WORKING ||
+    !pause ||
     (status?.state !== TaskState.TASK_STATE_INPUT_REQUIRED &&
       status?.state !== TaskState.TASK_STATE_AUTH_REQUIRED) ||
     !message ||
     message.metadata?.[pollingCompactionKey] === pollingCompactionVersion
   ) {
-    return result;
+    return;
   }
 
   const progress = singleTextPart(working.status.message);
   const prompt = singleTextPart(message);
-  if (!progress || !prompt) return result;
+  if (!progress || !prompt) return;
 
-  result[1] = {
+  return {
     ...pause,
     status: {
       ...status,
@@ -77,6 +69,29 @@ export function projectRovoTaskStatusUpdates(
       },
     },
   };
+}
+
+/**
+ * Projects A2A task-status updates for Jira/Rovo polling, not streaming.
+ * Set `returnImmediately` to compact adjacent single-text working-to-pause pairs.
+ * The first update is never changed or removed.
+ */
+export function projectRovoTaskStatusUpdates(
+  events: readonly TaskStatusUpdateEvent[],
+  options?: RovoPollingPresentationOptions,
+): TaskStatusUpdateEvent[] {
+  if (options?.returnImmediately !== true) return [...events];
+
+  const result: TaskStatusUpdateEvent[] = [];
+  for (let index = 0; index < events.length; index++) {
+    const current = events[index];
+    const compacted = compactPollingPair(current, events[index + 1]);
+    if (!compacted || index === 0) result.push(current);
+    if (compacted) {
+      result.push(compacted);
+      index++;
+    }
+  }
   return result;
 }
 
