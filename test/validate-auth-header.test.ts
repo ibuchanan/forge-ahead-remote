@@ -77,7 +77,7 @@ describe("validateAuthHeader", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
+      { sub: "user-1", app: { id: "app-1" } },
       { audience: "app-1", issuer: "forge/invocation-token" },
     );
 
@@ -95,7 +95,7 @@ describe("validateAuthHeader", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
+      { sub: "user-1", app: { id: "app-1" } },
       { audience: "app-1", issuer: "forge/invocation-token" },
     );
     vi.stubGlobal(
@@ -141,12 +141,12 @@ describe("validateAuthHeader", () => {
     });
   });
 
-  it("returns a 401 Problem Details result for a mismatched audience", async () => {
+  it("rejects a FIT whose audience differs from the configured app ID", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
-      { audience: "app-1" },
+      { app: { id: "app-2" } },
+      { audience: "app-1", issuer: "forge/invocation-token" },
     );
 
     const result = await validateAuthHeader({
@@ -241,55 +241,118 @@ describe("validateAuthHeader", () => {
     });
   });
 
-  it("derives the audience from the decoded FIT app.id when nothing else is supplied", async () => {
+  // Required by Forge Remote essentials, "Verifying remote requests".
+  it.each([undefined, { id: "app-2" }, { id: 123 }])(
+    "rejects a FIT with matching audience but invalid verified app claim %o",
+    async (app) => {
+      const keyPair = await generateTestKeyPair("test-kid");
+      const token = await signTestJwt(
+        keyPair,
+        { app },
+        {
+          audience: "app-1",
+          issuer: "forge/invocation-token",
+        },
+      );
+
+      const result = await validateAuthHeader({
+        authorization: `Bearer ${token}`,
+        audience: "app-1",
+        jwks: keyPair.jwks,
+      });
+
+      expectProblem(result, {
+        status: 401,
+        detail: "Forge Invocation Token claims are not permitted",
+      });
+    },
+  );
+
+  it.each([
+    ["no trusted app ID configured", {}],
+    ["no trusted app lookup match", { deriveAudience: () => undefined }],
+    ["an empty configured app ID", { audience: "" }],
+  ] as const)("rejects a FIT with %s", async (_scenario, options) => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1", app: { id: "app-from-payload" } },
-      { audience: "app-from-payload", issuer: "forge/invocation-token" },
+      { app: { id: "app-1" } },
+      {
+        audience: "app-1",
+        issuer: "forge/invocation-token",
+      },
+    );
+    const jwks = vi.fn(keyPair.jwks);
+    const result = await validateAuthHeader({
+      ...options,
+      authorization: `Bearer ${token}`,
+      jwks,
+    });
+
+    expectProblem(result, {
+      status: 401,
+      detail: "Unable to determine the expected audience",
+    });
+    expect(jwks).not.toHaveBeenCalled();
+  });
+
+  it("returns the verified payload when both app identity claims match", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const token = await signTestJwt(
+      keyPair,
+      { app: { id: "app-1" } },
+      {
+        audience: "app-1",
+        issuer: "forge/invocation-token",
+      },
     );
 
     const result = await validateAuthHeader({
       authorization: `Bearer ${token}`,
+      audience: "app-1",
       jwks: keyPair.jwks,
     });
 
-    expect(result.isOk()).toBe(true);
+    expect(result._unsafeUnwrap().app).toEqual({ id: "app-1" });
   });
 
-  it("prefers a caller-supplied deriveAudience over the decoded FIT app.id", async () => {
+  it("verifies a FIT against an audience from a trusted lookup", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1", app: { id: "app-from-payload" } },
+      { sub: "user-1", app: { id: "app-from-derive" } },
       { audience: "app-from-derive", issuer: "forge/invocation-token" },
     );
+    const trustedAppIdsBySubject = new Map([["user-1", "app-from-derive"]]);
 
     const result = await validateAuthHeader({
       authorization: `Bearer ${token}`,
       jwks: keyPair.jwks,
-      deriveAudience: () => "app-from-derive",
+      deriveAudience: ({ sub }) =>
+        typeof sub === "string" ? trustedAppIdsBySubject.get(sub) : undefined,
     });
 
     expect(result.isOk()).toBe(true);
   });
 
-  it("prefers an explicit audience over deriveAudience and app.id", async () => {
+  it("prefers an explicit audience over deriveAudience", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1", app: { id: "app-from-payload" } },
+      { sub: "user-1", app: { id: "app-explicit" } },
       { audience: "app-explicit", issuer: "forge/invocation-token" },
     );
+    const deriveAudience = vi.fn(() => "app-from-derive");
 
     const result = await validateAuthHeader({
       authorization: `Bearer ${token}`,
       jwks: keyPair.jwks,
       audience: "app-explicit",
-      deriveAudience: () => "app-from-derive",
+      deriveAudience,
     });
 
     expect(result.isOk()).toBe(true);
+    expect(deriveAudience).not.toHaveBeenCalled();
   });
 
   it("passes the unverified decoded payload to deriveAudience", async () => {
@@ -297,20 +360,18 @@ describe("validateAuthHeader", () => {
     const token = await signTestJwt(
       keyPair,
       { sub: "user-1", app: { id: "app-1" } },
-      { audience: "app-1" },
+      { audience: "app-1", issuer: "forge/invocation-token" },
     );
-    let receivedPayload: unknown;
+    const deriveAudience = vi.fn(() => "app-1");
 
-    await validateAuthHeader({
+    const result = await validateAuthHeader({
       authorization: `Bearer ${token}`,
       jwks: keyPair.jwks,
-      deriveAudience: (payload) => {
-        receivedPayload = payload;
-        return "app-1";
-      },
+      deriveAudience,
     });
 
-    expect(receivedPayload).toEqual(
+    expect(result.isOk()).toBe(true);
+    expect(deriveAudience).toHaveBeenCalledWith(
       expect.objectContaining({ sub: "user-1", app: { id: "app-1" } }),
     );
   });
@@ -319,7 +380,7 @@ describe("validateAuthHeader", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
+      { sub: "user-1", app: { id: "app-1" } },
       { audience: "app-1", issuer: "custom-issuer" },
     );
 
@@ -418,7 +479,7 @@ describe("validateAuthHeader", () => {
     const otherKeyPair = await generateTestKeyPair("other-kid");
     const token = await signTestJwt(
       matchingKeyPair,
-      { sub: "user-1" },
+      { sub: "user-1", app: { id: "app-1" } },
       { audience: "app-1", issuer: "forge/invocation-token" },
     );
     const jwks = jose.createLocalJWKSet({

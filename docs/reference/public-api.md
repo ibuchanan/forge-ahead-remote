@@ -69,14 +69,19 @@
 
 ## Verification Options
 
-| Option           | Type                               | Default                                                  | Description                               |
-| ---------------- | ---------------------------------- | -------------------------------------------------------- | ----------------------------------------- |
-| `token`          | `string`                           | Required                                                 | JWT string to verify.                     |
-| `audience`       | `string`                           | Required for low-level verification                      | Expected JWT audience.                    |
-| `issuer`         | `string`                           | `forge/invocation-token` for request-boundary validators | Expected JWT issuer.                      |
-| `jwks`           | `jose.JWTVerifyGetKey`             | `undefined`                                              | Injected key resolver.                    |
-| `jwksUrl`        | `string \| URL`                    | `ATLASSIAN_FORGE_JWKS_URL`                               | JWKS URL used when `jwks` is absent.      |
-| `deriveAudience` | `(payload) => string \| undefined` | FIT `app.id` fallback                                    | Request-boundary audience selection hook. |
+| Option           | Type                               | Default                                                  | Description                              |
+| ---------------- | ---------------------------------- | -------------------------------------------------------- | ---------------------------------------- |
+| `token`          | `string`                           | Required                                                 | JWT string to verify.                    |
+| `audience`       | `string`                           | Required for low-level verification                      | Expected JWT audience.                   |
+| `issuer`         | `string`                           | `forge/invocation-token` for request-boundary validators | Expected JWT issuer.                     |
+| `jwks`           | `jose.JWTVerifyGetKey`             | `undefined`                                              | Injected key resolver.                   |
+| `jwksUrl`        | `string \| URL`                    | `ATLASSIAN_FORGE_JWKS_URL`                               | JWKS URL used when `jwks` is absent.     |
+| `deriveAudience` | `(payload) => string \| undefined` | `undefined`                                              | Look up app ID in trusted configuration. |
+
+Request-boundary validators require a trusted app ID from `audience` or, if
+omitted, `deriveAudience`. Both JWT `aud` and verified `app.id` must match that
+ID. No trusted configuration match means 401, not a token-derived fallback. See
+[App binding required by Forge](../explanation/fit-jwt-verification.md#app-binding-required-by-forge).
 
 ## JWT Verification Policy
 

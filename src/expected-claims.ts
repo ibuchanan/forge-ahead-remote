@@ -16,7 +16,7 @@ export interface SelectExpectedForgeInvocationClaimsInput {
   unverifiedPayload: ForgeInvocationTokenPayload;
 }
 
-function resolveAppId(
+export function resolveAppId(
   payload: ForgeInvocationTokenPayload,
 ): string | undefined {
   const app = payload.app;
@@ -33,18 +33,14 @@ function selectAudience(
   if (input.audience !== undefined) {
     return input.audience;
   }
-  const derived = input.deriveAudience?.(input.unverifiedPayload);
-  if (derived !== undefined) {
-    return derived;
-  }
-  return resolveAppId(input.unverifiedPayload);
+  return input.deriveAudience?.(input.unverifiedPayload);
 }
 
 export function selectExpectedForgeInvocationClaims(
   input: SelectExpectedForgeInvocationClaimsInput,
 ): Result<ExpectedForgeInvocationClaims, ProblemDetails> {
   const audience = selectAudience(input);
-  if (audience === undefined) {
+  if (typeof audience !== "string" || audience.trim() === "") {
     return missingExpectedAudience();
   }
   return ok({

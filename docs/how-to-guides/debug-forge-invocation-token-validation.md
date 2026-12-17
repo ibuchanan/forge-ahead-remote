@@ -20,6 +20,7 @@ import {
 } from "@forge-ahead/remote";
 
 const result = await validateForgeRemoteRequest({
+  audience: configuredForgeAppId, // from trusted server settings
   headers: { authorization: request.headers.authorization },
 });
 

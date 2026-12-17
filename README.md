@@ -25,7 +25,9 @@ npm run check
 
 Use `npm run build` when you only need the distributable package output.
 
-Authenticate a Forge Remote request into framework-neutral values:
+Authenticate a Forge Remote request into framework-neutral values. In these
+examples, `configuredForgeAppId` is the app ID from trusted server settings,
+not from the incoming token:
 
 ```ts
 import {
@@ -34,6 +36,7 @@ import {
 } from "@forge-ahead/remote";
 
 const result = await validateForgeRemoteRequest({
+  audience: configuredForgeAppId,
   headers: {
     authorization: request.headers.authorization,
     appSystemToken: request.headers["x-forge-oauth-system"],
@@ -60,7 +63,10 @@ import fastify from "fastify";
 import { forgeRemoteAuthHook } from "@forge-ahead/remote/fastify";
 
 const app = fastify();
-app.addHook("onRequest", forgeRemoteAuthHook());
+app.addHook(
+  "onRequest",
+  forgeRemoteAuthHook({ audience: configuredForgeAppId }),
+);
 
 app.get("/work", (request) => ({
   appId: request.forgeRemoteContext?.fit.app?.id,
@@ -84,7 +90,7 @@ const app = express();
 app.post(
   "/a2a",
   forgeRemoteAuthMiddleware({
-    issuer: "forge/invocation-token",
+    audience: configuredForgeAppId,
   }),
   jsonRpcHandler({
     requestHandler: a2aRequestHandler,

@@ -45,6 +45,26 @@ and the reason to pin accepted algorithms
 come from the JSON Web Signature (JWS) and JSON Web Algorithms (JWA) standards
 cited in the [Public API Reference](../reference/public-api.md).
 
+## App binding required by Forge
+
+[Forge Remote essentials](https://developer.atlassian.com/platform/forge/remote/essentials/#verifying-remote-requests)
+requires two separate checks in addition to signature verification:
+1. Verify the JWT audience (`aud`) against the app ID configured by the remote
+   operator from a trusted source, such as the Forge developer console.
+2. Verify that `app.id` in the signature-verified payload matches that same
+   configured app ID. A missing or mismatched `app.id` must not authenticate.
+
+The request validators and framework adapters should reject a request when no
+trusted app ID is configured. Neither `aud` nor `app.id` from the incoming FIT
+can supply that trust. If decoded claims are used to select among trusted app
+configurations, a lookup miss must reject the request, not fall back to a claim.
+
+Set `audience` to the app ID from trusted server settings. For multiple apps,
+`deriveAudience` may instead look up an app ID in trusted configuration. The
+validators return 401 when neither supplies a usable ID, and only return a
+verified payload or context after both app-binding checks pass. Existing callers
+that relied on the token-derived default must now configure a trusted app ID.
+
 ## How Forge's public key is selected
 
 Forge publishes public signing keys as a JSON Web Key Set (JWKS).

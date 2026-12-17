@@ -35,7 +35,7 @@ describe("validateForgeRemoteRequest", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
+      { sub: "user-1", app: { id: "app-1" } },
       { audience: "app-1", issuer: "forge/invocation-token" },
     );
 
@@ -59,7 +59,7 @@ describe("validateForgeRemoteRequest", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
+      { sub: "user-1", app: { id: "app-1" } },
       { audience: "app-1", issuer: "forge/invocation-token" },
     );
 
@@ -84,7 +84,7 @@ describe("validateForgeRemoteRequest", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
+      { sub: "user-1", app: { id: "app-1" } },
       { audience: "app-1", issuer: "forge/invocation-token" },
     );
     vi.stubGlobal(

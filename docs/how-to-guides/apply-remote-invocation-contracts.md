@@ -29,6 +29,7 @@ import {
 } from "@forge-ahead/remote";
 
 const authResult = await validateForgeRemoteRequest({
+  audience: configuredForgeAppId, // from trusted server settings
   headers: {
     authorization: request.headers.authorization,
     appSystemToken: request.headers["x-forge-oauth-system"],

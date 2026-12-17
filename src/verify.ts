@@ -1,6 +1,7 @@
 import { err, ok, type ProblemDetails, type Result } from "@forge-ahead/errors";
 import * as jose from "jose";
 import {
+  forbiddenForgeInvocationTokenClaims,
   malformedForgeInvocationToken,
   missingForgeInvocationTokenKeyId,
   missingOrMalformedAuthorization,
@@ -12,7 +13,10 @@ import {
   type ForgeInvocationTokenPayload,
   type ForgeRemoteContext,
 } from "./context";
-import { selectExpectedForgeInvocationClaims } from "./expected-claims";
+import {
+  resolveAppId,
+  selectExpectedForgeInvocationClaims,
+} from "./expected-claims";
 import { type JwtPayload, parseJwt } from "./jwt";
 
 export const ATLASSIAN_FORGE_JWKS_URL =
@@ -65,12 +69,13 @@ export async function verifyAndParseJwt(
 export interface ValidateAuthHeaderOptions {
   jwks?: jose.JWTVerifyGetKey;
   jwksUrl?: string | URL;
+  /** Trusted app ID from remote configuration. */
   audience?: string;
   issuer?: string;
   /**
-   * Selects verification parameters only. `payload` is decoded but
-   * unverified, so it must never be used to authorize the request or
-   * establish trusted app, tenant, user, or cloud identity.
+   * Looks up a trusted app ID in remote configuration. The decoded payload
+   * is unverified and may only be used as a lookup key, never as the source
+   * of the expected app ID. Return undefined when there is no trusted match.
    */
   deriveAudience?: (payload: ForgeInvocationTokenPayload) => string | undefined;
 }
@@ -137,8 +142,11 @@ async function verifyForgeInvocationTokenFromAuthorization(
       jwks: options.jwks,
       jwksUrl: options.jwksUrl,
     });
+    if (resolveAppId(payload) !== audience) {
+      return forbiddenForgeInvocationTokenClaims();
+    }
     return ok({
-      payload: payload as ForgeInvocationTokenPayload,
+      payload,
       audience,
       issuer,
     });

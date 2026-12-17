@@ -6,7 +6,13 @@ import {
   forgeRemoteServerCallContextBuilder,
   forgeRemoteUserBuilder,
 } from "../src/express";
-import { generateTestKeyPair, signTestJwt } from "./jwt-test-helpers";
+import {
+  generateTestKeyPair,
+  signTestJwt,
+  tamperSignature,
+} from "./jwt-test-helpers";
+
+const audience = "ari:cloud:ecosystem::app/123";
 
 function makeRequest(
   overrides: Partial<ForgeRemoteRequest> = {},
@@ -65,11 +71,8 @@ describe("forgeRemoteAuthMiddleware", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1", app: { id: "ari:cloud:ecosystem::app/123" } },
-      {
-        audience: "ari:cloud:ecosystem::app/123",
-        issuer: "forge/invocation-token",
-      },
+      { sub: "user-1", app: { id: audience } },
+      { audience, issuer: "forge/invocation-token" },
     );
     const req = makeRequest({
       headers: {
@@ -81,6 +84,7 @@ describe("forgeRemoteAuthMiddleware", () => {
     const res = makeResponse();
     const { next, wasCalled } = makeNext();
     const middleware = forgeRemoteAuthMiddleware({
+      audience,
       jwks: keyPair.jwks,
     });
 
@@ -121,16 +125,18 @@ describe("forgeRemoteAuthMiddleware", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
-      { audience: "app-1" },
+      { sub: "user-1", app: { id: audience } },
+      { audience },
     );
-    const tampered = `${token.slice(0, -1)}x`;
     const req = makeRequest({
-      headers: { authorization: `Bearer ${tampered}` },
+      headers: { authorization: `Bearer ${tamperSignature(token)}` },
     });
     const res = makeResponse();
     const { next, wasCalled } = makeNext();
-    const middleware = forgeRemoteAuthMiddleware({ jwks: keyPair.jwks });
+    const middleware = forgeRemoteAuthMiddleware({
+      audience,
+      jwks: keyPair.jwks,
+    });
 
     await middleware(req, res as never, next);
 
@@ -143,15 +149,18 @@ describe("forgeRemoteAuthMiddleware", () => {
     const signingKeyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       signingKeyPair,
-      { sub: "user-1" },
-      { audience: "app-1" },
+      { sub: "user-1", app: { id: audience } },
+      { audience },
     );
     const req = makeRequest({
       headers: { authorization: `Bearer ${token}` },
     });
     const res = makeResponse();
     const { next, wasCalled } = makeNext();
-    const middleware = forgeRemoteAuthMiddleware({ jwks: trustedKeyPair.jwks });
+    const middleware = forgeRemoteAuthMiddleware({
+      audience,
+      jwks: trustedKeyPair.jwks,
+    });
 
     await middleware(req, res as never, next);
 

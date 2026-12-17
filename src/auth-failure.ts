@@ -111,6 +111,13 @@ export function missingExpectedAudience(): Result<never, ProblemDetails> {
   return remoteAuthenticationFailure("missing-expected-audience");
 }
 
+export function forbiddenForgeInvocationTokenClaims(): Result<
+  never,
+  ProblemDetails
+> {
+  return remoteAuthenticationFailure("forbidden-forge-invocation-token-claims");
+}
+
 export function verificationFailureFromError(
   error: unknown,
 ): Result<never, ProblemDetails> {
@@ -128,9 +135,7 @@ export function verificationFailureFromError(
     return remoteAuthenticationFailure("expired-forge-invocation-token");
   }
   if (error instanceof jose.errors.JWTClaimValidationFailed) {
-    return remoteAuthenticationFailure(
-      "forbidden-forge-invocation-token-claims",
-    );
+    return forbiddenForgeInvocationTokenClaims();
   }
   if (error instanceof jose.errors.JWSSignatureVerificationFailed) {
     return remoteAuthenticationFailure(

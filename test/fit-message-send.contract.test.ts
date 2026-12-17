@@ -8,7 +8,7 @@ describe("RS256-authenticated message/send contract", () => {
     const keyPair = await generateTestKeyPair("forge-rs256-key");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1" },
+      { sub: "user-1", app: { id: "ari:cloud:ecosystem::app/app-1" } },
       {
         audience: "ari:cloud:ecosystem::app/app-1",
         issuer: "forge/invocation-token",

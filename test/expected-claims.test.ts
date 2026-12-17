@@ -39,19 +39,6 @@ describe("selectExpectedForgeInvocationClaims", () => {
     );
   });
 
-  it("falls back to decoded FIT app.id when the derive hook returns undefined", () => {
-    expectSelectedClaims(
-      {
-        deriveAudience: () => undefined,
-        unverifiedPayload: { app: { id: "app-id-audience" } },
-      },
-      {
-        audience: "app-id-audience",
-        issuer: "forge/invocation-token",
-      },
-    );
-  });
-
   it("passes the unverified FIT payload to the derive hook", () => {
     const unverifiedPayload = { app: { id: "app-id-audience" }, sub: "user-1" };
     let receivedPayload: unknown;
