@@ -182,9 +182,10 @@ _Avoid_: root-only context API, middleware entrypoint, request adapter
 
 **JWKS Resolution**:
 The process of choosing the public signing-key source used to verify a Forge
-Invocation Token. In the first slice, callers may inject a key store or concrete
-JWKS URL, but the library does not own deployment-specific app or isolated-cloud
-routing policy.
+Invocation Token. For Commercial requests, callers may inject a key store or
+concrete JWKS URL. For Isolated Cloud requests, the deployment supplies the
+trusted template and allowed labels; the library validates the FIT label before
+selecting the key source.
 _Avoid_: isolated-cloud framework, app registry, tenant routing
 
 **Verification Infrastructure Failure**:

@@ -90,18 +90,40 @@ by `deriveAudience` are configuration errors when the lookup runs. No trusted
 configuration match still means 401, not a token-derived fallback. See
 [App binding required by Forge](../explanation/fit-jwt-verification.md#app-binding-required-by-forge).
 
+### Isolated Cloud JWKS
+
+The request validators and the Express and Fastify adapters accept an
+`isolatedCloud` option alongside the Commercial JWKS configuration:
+
+```ts
+isolatedCloud: {
+  jwksUrlTemplate: "https://jwks.{IC_LABEL}.example.com/keys.json",
+  allowedLabels: ["north_1-a"],
+}
+```
+
+Use the template supplied during Isolated Cloud onboarding and list only the
+labels the deployment trusts. A FIT without `icLabel` uses the Commercial key
+resolver (`jwks`, `jwksUrl`, or the Atlassian default). A FIT with `icLabel`
+must contain a string matching `^[a-z0-9_-]{1,50}$` and appear in `allowedLabels`.
+Otherwise validation returns 401 without requesting any JWKS, even when
+`isolatedCloud` is omitted. There is no Commercial fallback. The selected key
+store is cached by resolved URL; the FIT still has to pass signature and claim
+verification. The low-level `verifyJwt` and `verifyAndParseJwt` APIs continue to
+use the resolver or URL explicitly given to them.
+
 ## JWT Verification Policy
 
-| Subject                                  | Specification                                                                                                                                                                                  |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accepted JWS algorithm                   | `RS256` only.                                                                                                                                                                                  |
-| `RS256` meaning                          | RSASSA-PKCS1-v1_5 using SHA-256.                                                                                                                                                               |
-| Request-boundary protected-header fields | `validateAuthHeader` and `validateForgeRemoteRequest` require `alg: "RS256"` and a non-empty `kid`.                                                                                            |
-| JWKS selection                           | The injected or remote `jose` JWK set resolves a public RSA verification key using the protected header, including `alg` and `kid`.                                                            |
-| Signature verification                   | `jose.jwtVerify` verifies the signature before it returns a payload.                                                                                                                           |
-| Claim verification                       | JOSE checks audience, the fixed `forge/invocation-token` issuer, required `exp`, `iat`, `nbf`, and `jti`, and the age limit. Clock tolerance is zero.                                          |
-| Unverified data                          | `deriveAudience` receives decoded, unverified FIT payload data only to select verification parameters. It is not trusted context.                                                              |
-| Isolated Cloud JWKS routing              | Forge documents that an `icLabel` can select an isolated-cloud JWKS URL. Validate it before URL interpolation; inject the resulting `jwks` or `jwksUrl` rather than changing the RS256 policy. |
+| Subject                                  | Specification                                                                                                                                         |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accepted JWS algorithm                   | `RS256` only.                                                                                                                                         |
+| `RS256` meaning                          | RSASSA-PKCS1-v1_5 using SHA-256.                                                                                                                      |
+| Request-boundary protected-header fields | `validateAuthHeader` and `validateForgeRemoteRequest` require `alg: "RS256"` and a non-empty `kid`.                                                   |
+| JWKS selection                           | The injected or remote `jose` JWK set resolves a public RSA verification key using the protected header, including `alg` and `kid`.                   |
+| Signature verification                   | `jose.jwtVerify` verifies the signature before it returns a payload.                                                                                  |
+| Claim verification                       | JOSE checks audience, the fixed `forge/invocation-token` issuer, required `exp`, `iat`, `nbf`, and `jti`, and the age limit. Clock tolerance is zero. |
+| Unverified data                          | `deriveAudience` receives decoded, unverified FIT payload data only to select verification parameters. It is not trusted context.                     |
+| Isolated Cloud JWKS routing              | Request validators select an Isolated Cloud JWKS URL only for a valid, allowlisted `icLabel`. This does not change the RS256 policy.                  |
 
 ## Forge Remote Sources
 

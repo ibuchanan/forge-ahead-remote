@@ -98,9 +98,17 @@ export async function verifyAndParseJwt(
   return payload;
 }
 
+const IC_LABEL_PATTERN = /^[a-z0-9_-]{1,50}$/;
+const IC_LABEL_PLACEHOLDER = "{IC_LABEL}";
+
 export interface ValidateAuthHeaderOptions
   extends KeyStoreOptions,
     Pick<VerifyJwtOptions, "maxTokenAge"> {
+  /** Trusted deployment configuration for Isolated Cloud FITs. */
+  isolatedCloud?: {
+    jwksUrlTemplate: string;
+    allowedLabels: readonly string[];
+  };
   /** Trusted app ID (ari:cloud:ecosystem::app/<uuid>) from remote configuration. */
   audience?: string;
   /**
@@ -116,6 +124,26 @@ export function validateAuthConfiguration(
 ): jose.JWTVerifyGetKey {
   if (options.audience !== undefined) {
     assertForgeAppId(options.audience);
+  }
+  const { isolatedCloud } = options;
+  if (isolatedCloud !== undefined) {
+    const { jwksUrlTemplate, allowedLabels } = isolatedCloud;
+    if (!jwksUrlTemplate.includes(IC_LABEL_PLACEHOLDER)) {
+      throw new TypeError(
+        "Isolated Cloud JWKS template must include {IC_LABEL}",
+      );
+    }
+    for (const label of allowedLabels.length > 0
+      ? allowedLabels
+      : ["example"]) {
+      if (typeof label !== "string" || !IC_LABEL_PATTERN.test(label)) {
+        throw new TypeError("Invalid configured Isolated Cloud label");
+      }
+      parseJwksUrl({
+        jwksUrl: jwksUrlTemplate.replaceAll(IC_LABEL_PLACEHOLDER, label),
+        allowInsecureJwksUrl: options.allowInsecureJwksUrl,
+      });
+    }
   }
   return resolveKeyStore(options);
 }
@@ -164,6 +192,8 @@ async function verifyForgeInvocationTokenFromAuthorization(
     return malformedForgeInvocationToken();
   }
 
+  // Capture the routing hint before handing the decoded payload to caller code.
+  const { icLabel } = unverifiedPayload;
   const expectedClaims = selectExpectedForgeInvocationClaims({
     audience: options.audience,
     deriveAudience: options.deriveAudience,
@@ -174,11 +204,30 @@ async function verifyForgeInvocationTokenFromAuthorization(
   }
   const { audience, issuer } = expectedClaims.value;
 
+  let selectedJwks = jwks;
+  if (icLabel !== undefined) {
+    const { isolatedCloud } = options;
+    if (
+      typeof icLabel !== "string" ||
+      !IC_LABEL_PATTERN.test(icLabel) ||
+      !isolatedCloud?.allowedLabels.includes(icLabel)
+    ) {
+      return forbiddenForgeInvocationTokenClaims();
+    }
+    selectedJwks = resolveKeyStore({
+      jwksUrl: isolatedCloud.jwksUrlTemplate.replaceAll(
+        IC_LABEL_PLACEHOLDER,
+        icLabel,
+      ),
+      allowInsecureJwksUrl: options.allowInsecureJwksUrl,
+    });
+  }
+
   try {
     const payload = await verifyAndParseJwt({
       token,
       audience,
-      jwks,
+      jwks: selectedJwks,
       maxTokenAge: options.maxTokenAge,
     });
     if (resolveAppId(payload) !== audience) {
