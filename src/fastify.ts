@@ -1,4 +1,5 @@
 import type { onRequestAsyncHookHandler } from "fastify";
+import { notifyAuthOutcome, type OnAuthOutcome } from "./auth-outcome";
 import type { ForgeRemoteContext } from "./context";
 import {
   type ForgeRemoteRequestHeaders,
@@ -19,6 +20,8 @@ export interface ForgeRemoteAuthHookOptions extends ValidateAuthHeaderOptions {
   systemTokenHeader?: string;
   /** Header name for the forwarded Forge user OAuth token. */
   userTokenHeader?: string;
+  /** Observe the verification outcome without awaiting the callback. */
+  onAuthOutcome?: OnAuthOutcome;
 }
 
 const DEFAULT_SYSTEM_TOKEN_HEADER = "x-forge-oauth-system";
@@ -45,19 +48,37 @@ export function forgeRemoteAuthHook(
   const userTokenHeader = options.userTokenHeader ?? DEFAULT_USER_TOKEN_HEADER;
 
   return async (request, reply) => {
+    const { onAuthOutcome, ...verificationOptions } = options;
     const headers: ForgeRemoteRequestHeaders = {
       authorization: readHeader(request.headers, "authorization"),
       appSystemToken: readHeader(request.headers, systemTokenHeader),
       appUserToken: readHeader(request.headers, userTokenHeader),
     };
-    const result = await validateForgeRemoteRequest({ ...options, headers });
+    const result = await validateForgeRemoteRequest({
+      ...verificationOptions,
+      headers,
+    });
 
     if (result.isErr()) {
       const { status, body } = toHttpAuthFailureResponse(result.error);
+      if (status === 401) {
+        notifyAuthOutcome(onAuthOutcome, {
+          event: "remote.auth.rejected",
+          reason: "authentication-rejected",
+          status,
+        });
+      } else if (status === 502) {
+        notifyAuthOutcome(onAuthOutcome, {
+          event: "remote.auth.rejected",
+          reason: "verification-unavailable",
+          status,
+        });
+      }
       await reply.code(status).send(body);
       return;
     }
 
     request.forgeRemoteContext = result.value;
+    notifyAuthOutcome(onAuthOutcome, { event: "remote.auth.accepted" });
   };
 }

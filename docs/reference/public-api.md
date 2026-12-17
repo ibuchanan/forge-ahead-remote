@@ -358,8 +358,28 @@ or writing data if `tenant` is undefined; do not fall back to a shared tenant.
 
 | Export                          | Kind     | Description                                                                        |
 | ------------------------------- | -------- | ---------------------------------------------------------------------------------- |
-| `ForgeRemoteAuthHookOptions`    | type     | FIT validation options plus forwarded-token header names.                          |
+| `ForgeRemoteAuthHookOptions`    | type     | FIT validation, token headers, and optional outcome observer.                      |
 | `forgeRemoteAuthHook(options?)` | function | Fastify `onRequest` hook that validates the FIT and attaches `forgeRemoteContext`. |
+
+Fastify's `onAuthOutcome` uses the same [outcome contract as Express](#express-exports).
+The hook notifies after attaching verified context and before the protected
+handler runs, or before sending a classified rejection. The observer is not
+awaited, and a throw or rejected promise does not change request handling.
+For example, to send these events to Fastify's existing logger:
+
+```ts
+import { forgeRemoteAuthHook } from "@forge-ahead/remote/fastify";
+
+app.addHook(
+  "onRequest",
+  forgeRemoteAuthHook({
+    audience: trustedAppId,
+    onAuthOutcome(outcome) {
+      app.log.info(outcome);
+    },
+  }),
+);
+```
 
 ## Rovo Exports
 

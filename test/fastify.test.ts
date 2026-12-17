@@ -1,5 +1,5 @@
 import fastify from "fastify";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ForgeRemoteContext } from "../src/context";
 import { forgeRemoteAuthHook } from "../src/fastify";
 import {
@@ -52,6 +52,43 @@ describe("forgeRemoteAuthHook", () => {
     await app.close();
   });
 
+  it("reports only acceptance before entering the protected handler", async () => {
+    const { keyPair, token } = await createSignedToken();
+    const app = fastify();
+    const outcomes: unknown[] = [];
+    app.addHook(
+      "onRequest",
+      forgeRemoteAuthHook({
+        audience,
+        jwks: keyPair.jwks,
+        onAuthOutcome(outcome) {
+          outcomes.push(outcome);
+        },
+      }),
+    );
+    app.get("/protected", (request) => ({
+      outcomes,
+      verifiedSubject: request.forgeRemoteContext?.fit.sub,
+    }));
+
+    const response = await app.inject({
+      url: "/protected",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-forge-oauth-system": "system-token",
+        "x-forge-oauth-user": "user-token",
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toStrictEqual({
+      outcomes: [{ event: "remote.auth.accepted" }],
+      verifiedSubject: "user-1",
+    });
+    expect(outcomes).toStrictEqual([{ event: "remote.auth.accepted" }]);
+    await app.close();
+  });
+
   it("returns the core authentication failure before invoking a protected route", async () => {
     const app = fastify();
     let routeWasCalled = false;
@@ -70,6 +107,47 @@ describe("forgeRemoteAuthHook", () => {
       detail: "Forge Remote authentication failed",
     });
     expect(routeWasCalled).toBe(false);
+    await app.close();
+  });
+
+  it("reports only the 401 outcome before sending the unchanged response, even if the observer throws", async () => {
+    const app = fastify();
+    const outcomes: unknown[] = [];
+    app.addHook(
+      "onRequest",
+      forgeRemoteAuthHook({
+        onAuthOutcome(outcome) {
+          outcomes.push(outcome);
+          throw new Error("logger failed");
+        },
+      }),
+    );
+    let outcomeCountAtSend: number | undefined;
+    app.addHook("onSend", async () => {
+      outcomeCountAtSend = outcomes.length;
+    });
+    app.get("/protected", () => expect.unreachable("Handler ran on rejection"));
+
+    const response = await app.inject({
+      url: "/protected",
+      headers: { authorization: "Bearer invalid" },
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toStrictEqual({
+      type: "https://httpstatuses.io/401",
+      status: 401,
+      title: "Unauthorized",
+      detail: "Forge Remote authentication failed",
+    });
+    expect(outcomeCountAtSend).toBe(1);
+    expect(outcomes).toStrictEqual([
+      {
+        event: "remote.auth.rejected",
+        reason: "authentication-rejected",
+        status: 401,
+      },
+    ]);
     await app.close();
   });
 
@@ -105,9 +183,64 @@ describe("forgeRemoteAuthHook", () => {
     await app.close();
   });
 
-  it("maps an unexpected verifier error to the core 500 response", async () => {
+  it("reports only verification unavailability without waiting for the observer to settle", async () => {
     const { token } = await createSignedToken();
     const app = fastify();
+    const outcomes: unknown[] = [];
+    let rejectObserver!: (reason: Error) => void;
+    const pending = new Promise<void>((_, reject) => {
+      rejectObserver = reject;
+    });
+    app.addHook(
+      "onRequest",
+      forgeRemoteAuthHook({
+        audience,
+        jwksUrl: "https://fastify-jwks-failure.example.test/jwks.json",
+        onAuthOutcome(outcome) {
+          outcomes.push(outcome);
+          return pending;
+        },
+      }),
+    );
+    app.get("/protected", () => expect.unreachable("Handler ran on rejection"));
+
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("private network exception");
+    });
+    try {
+      const response = await app.inject({
+        url: "/protected",
+        headers: { authorization: `Bearer ${token}` },
+      });
+
+      expect(response.statusCode).toBe(502);
+      expect(response.json()).toStrictEqual({
+        type: "https://httpstatuses.io/502",
+        status: 502,
+        title: "Bad Gateway",
+        detail: "Forge Invocation Token verification could not complete",
+        timestamp: expect.any(String),
+      });
+      expect(outcomes).toStrictEqual([
+        {
+          event: "remote.auth.rejected",
+          reason: "verification-unavailable",
+          status: 502,
+        },
+      ]);
+      rejectObserver(new Error("logger failed"));
+      // Give Node a turn to report any unhandled rejection to Vitest.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    } finally {
+      vi.unstubAllGlobals();
+      await app.close();
+    }
+  });
+
+  it("preserves the core 500 response without emitting an outcome", async () => {
+    const { token } = await createSignedToken();
+    const app = fastify();
+    const onAuthOutcome = vi.fn();
     app.addHook(
       "onRequest",
       forgeRemoteAuthHook({
@@ -115,6 +248,7 @@ describe("forgeRemoteAuthHook", () => {
         jwks: async () => {
           throw new Error("JWKS unavailable");
         },
+        onAuthOutcome,
       }),
     );
     app.get("/protected", () => ({ ok: true }));
@@ -127,6 +261,7 @@ describe("forgeRemoteAuthHook", () => {
 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toMatchObject({ status: 500 });
+    expect(onAuthOutcome).not.toHaveBeenCalled();
     await app.close();
   });
 
