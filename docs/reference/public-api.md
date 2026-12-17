@@ -315,6 +315,12 @@ helpers still exist, they are deprecated and kept only for migration.
 | `isJsonRpcResponse(response)`                                    | function | JSON-RPC response envelope predicate.                               |
 | `encodeA2aStreamEnvelope(response)`                              | function | Encodes a JSON-RPC response as an SSE `data:` chunk string.         |
 
+For an unknown response ID, use `createA2aErrorEnvelope(null, -32700, "Parse error")`
+for the standard JSON-RPC malformed-JSON reply. `isJsonRpcResponse` accepts `null`
+only on error envelopes; request and success IDs must still be strings or
+numbers. The application or its HTTP adapter decides whether and when to send
+this reply on a parser failure.
+
 ## Express Exports
 
 | Export                                  | Kind     | Description                                                         |

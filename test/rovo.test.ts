@@ -358,6 +358,7 @@ describe("isRovoAgentConnectorRequest", () => {
       makeTask(),
       "ctx-456",
     );
+    expectTypeOf(response.id).toEqualTypeOf<string | number>();
     expect(response).toMatchObject({
       jsonrpc: "2.0",
       id: method === "SendMessage" ? "request-1" : 2,

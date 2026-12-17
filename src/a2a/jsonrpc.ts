@@ -11,30 +11,40 @@ export interface JsonRpcRequest {
   params: Record<string, unknown>;
 }
 
-export interface JsonRpcResponse<TResult = unknown> {
+type JsonRpcResultResponse<TResult> = {
   jsonrpc: "2.0";
   id: string | number;
-  result?: TResult;
-  error?: {
+  result: TResult;
+  error?: never;
+};
+
+type JsonRpcErrorResponse<TId extends string | number | null> = {
+  jsonrpc: "2.0";
+  id: TId;
+  result?: never;
+  error: {
     code: number;
     message: string;
     data?: unknown;
   };
-}
+};
+
+export type JsonRpcResponse<TResult = unknown> =
+  JsonRpcResultResponse<TResult> | JsonRpcErrorResponse<string | number | null>;
 
 export function createA2aResponseEnvelope<TResult>(
   id: string | number,
   result: TResult,
-): JsonRpcResponse<TResult> {
+): JsonRpcResultResponse<TResult> {
   return { jsonrpc: "2.0", id, result };
 }
 
-export function createA2aErrorEnvelope(
-  id: string | number,
+export function createA2aErrorEnvelope<TId extends string | number | null>(
+  id: TId,
   code: number,
   message: string,
   data?: unknown,
-): JsonRpcResponse {
+): JsonRpcErrorResponse<TId> {
   return { jsonrpc: "2.0", id, error: { code, message, data } };
 }
 
@@ -48,6 +58,7 @@ const JsonRpcResponseSchema = z.union([
   z
     .object({
       ...JsonRpcEnvelopeFields,
+      id: JsonRpcEnvelopeFields.id.nullable(),
       error: z.object({
         code: z.number(),
         message: z.string(),

@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   createA2aResponseEnvelope,
   JsonRpcEnvelopeFields,
-  type JsonRpcResponse,
   type Message,
   Role,
   type Task,
@@ -136,7 +135,9 @@ interface LegacyRovoAgentConnectorRequest {
 }
 
 /** A2A v1 SendMessage response envelope containing a single task. */
-export type RovoAgentConnectorResponse = JsonRpcResponse<{ task: Task }>;
+export type RovoAgentConnectorResponse = ReturnType<
+  typeof createA2aResponseEnvelope<{ task: Task }>
+>;
 
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 const sdkWirePartSchema = z
