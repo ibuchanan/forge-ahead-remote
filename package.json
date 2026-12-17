@@ -1,6 +1,6 @@
 {
   "name": "@forge-ahead/remote",
-  "version": "1.0.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Framework-neutral authentication and A2A/Rovo helpers for Atlassian Forge Remote services.",
   "keywords": [
