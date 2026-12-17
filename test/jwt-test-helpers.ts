@@ -31,10 +31,16 @@ export async function signTestJwt(
   payload: jose.JWTPayload,
   options: SignTestJwtOptions = {},
 ): Promise<string> {
-  let jwt = new jose.SignJWT(payload)
-    .setProtectedHeader({ alg: "RS256", kid: keyPair.kid })
-    .setIssuedAt()
-    .setExpirationTime(options.expiresIn ?? "1h");
+  const now = Math.floor(Date.now() / 1000);
+  let jwt = new jose.SignJWT({
+    iat: now,
+    nbf: now,
+    jti: "test-jwt-id",
+    ...payload,
+  }).setProtectedHeader({ alg: "RS256", kid: keyPair.kid });
+  if (!Object.hasOwn(payload, "exp")) {
+    jwt = jwt.setExpirationTime(options.expiresIn ?? "25s");
+  }
   if (options.audience !== undefined) {
     jwt = jwt.setAudience(options.audience);
   }

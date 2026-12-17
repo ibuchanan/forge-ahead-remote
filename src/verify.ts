@@ -42,6 +42,8 @@ export interface VerifyJwtOptions {
   jwks?: jose.JWTVerifyGetKey;
   jwksUrl?: string | URL;
   issuer?: string;
+  /** Maximum age in seconds from FIT issuance. Defaults to 25 seconds. */
+  maxTokenAge?: number;
 }
 
 function resolveKeyStore(options: VerifyJwtOptions): jose.JWTVerifyGetKey {
@@ -54,6 +56,9 @@ export async function verifyJwt(
   const keyStore = resolveKeyStore(options);
   return jose.jwtVerify(options.token, keyStore, {
     algorithms: [FORGE_INVOCATION_TOKEN_ALGORITHM],
+    requiredClaims: ["exp", "iat", "nbf", "jti"],
+    maxTokenAge: options.maxTokenAge ?? 25,
+    clockTolerance: 0,
     audience: options.audience,
     issuer: options.issuer,
   });
@@ -66,7 +71,8 @@ export async function verifyAndParseJwt(
   return payload;
 }
 
-export interface ValidateAuthHeaderOptions {
+export interface ValidateAuthHeaderOptions
+  extends Pick<VerifyJwtOptions, "maxTokenAge"> {
   jwks?: jose.JWTVerifyGetKey;
   jwksUrl?: string | URL;
   /** Trusted app ID from remote configuration. */
@@ -141,6 +147,7 @@ async function verifyForgeInvocationTokenFromAuthorization(
       issuer,
       jwks: options.jwks,
       jwksUrl: options.jwksUrl,
+      maxTokenAge: options.maxTokenAge,
     });
     if (resolveAppId(payload) !== audience) {
       return forbiddenForgeInvocationTokenClaims();

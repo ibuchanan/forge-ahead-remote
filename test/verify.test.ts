@@ -36,6 +36,22 @@ describe("createJwksKeyStore", () => {
 });
 
 describe("verifyJwt", () => {
+  it.each(["exp", "iat", "nbf", "jti"])(
+    "rejects a signed token missing %s",
+    async (claim) => {
+      const keyPair = await generateTestKeyPair("test-kid");
+      const token = await signTestJwt(
+        keyPair,
+        { [claim]: undefined },
+        { audience: "app-1" },
+      );
+
+      await expect(
+        verifyJwt({ token, audience: "app-1", jwks: keyPair.jwks }),
+      ).rejects.toMatchObject({ claim, reason: "missing" });
+    },
+  );
+
   it("verifies a locally signed token with an injected key store", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(

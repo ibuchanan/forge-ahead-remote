@@ -119,15 +119,37 @@ describe("validateAuthHeader", () => {
     expect(result._unsafeUnwrap().sub).toBe("user-1");
   });
 
+  it("enforces the default max token age and honors a configured age", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const issuedAt = Math.floor(Date.now() / 1000) - 30;
+    const token = await signTestJwt(
+      keyPair,
+      { app: { id: "app-1" }, iat: issuedAt, nbf: issuedAt },
+      { audience: "app-1", issuer: "forge/invocation-token" },
+    );
+    const input = {
+      authorization: `Bearer ${token}`,
+      audience: "app-1",
+      jwks: keyPair.jwks,
+    };
+
+    expectProblem(await validateAuthHeader(input), {
+      status: 401,
+      detail: "Forge Invocation Token has expired",
+    });
+    expect(
+      (await validateAuthHeader({ ...input, maxTokenAge: 60 })).isOk(),
+    ).toBe(true);
+  });
+
   it("returns a 401 Problem Details result for an expired token", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
-    const token = await new jose.SignJWT({ sub: "user-1" })
-      .setProtectedHeader({ alg: "RS256", kid: keyPair.kid })
-      .setAudience("app-1")
-      .setIssuer("forge/invocation-token")
-      .setIssuedAt(Math.floor(Date.now() / 1000) - 7200)
-      .setExpirationTime("-1h")
-      .sign(keyPair.privateKey);
+    const issuedAt = Math.floor(Date.now() / 1000) - 10;
+    const token = await signTestJwt(
+      keyPair,
+      { app: { id: "app-1" }, iat: issuedAt, nbf: issuedAt, exp: issuedAt + 5 },
+      { audience: "app-1", issuer: "forge/invocation-token" },
+    );
 
     const result = await validateAuthHeader({
       authorization: `Bearer ${token}`,

@@ -77,6 +77,7 @@
 | `jwks`           | `jose.JWTVerifyGetKey`             | `undefined`                                              | Injected key resolver.                   |
 | `jwksUrl`        | `string \| URL`                    | `ATLASSIAN_FORGE_JWKS_URL`                               | JWKS URL used when `jwks` is absent.     |
 | `deriveAudience` | `(payload) => string \| undefined` | `undefined`                                              | Look up app ID in trusted configuration. |
+| `maxTokenAge`    | `number`                           | `25`                                                     | Maximum age in seconds from `iat`.       |
 
 Request-boundary validators require a trusted app ID from `audience` or, if
 omitted, `deriveAudience`. Both JWT `aud` and verified `app.id` must match that
@@ -92,7 +93,7 @@ ID. No trusted configuration match means 401, not a token-derived fallback. See
 | Request-boundary protected-header fields | `validateAuthHeader` and `validateForgeRemoteRequest` require `alg: "RS256"` and a non-empty `kid`.                                                                                            |
 | JWKS selection                           | The injected or remote `jose` JWK set resolves a public RSA verification key using the protected header, including `alg` and `kid`.                                                            |
 | Signature verification                   | `jose.jwtVerify` verifies the signature before it returns a payload.                                                                                                                           |
-| Claim verification                       | `audience`, optional `issuer`, and expiry are verified by `jose.jwtVerify`. Request-boundary validators default issuer to `forge/invocation-token`.                                            |
+| Claim verification                       | JOSE checks audience, optional issuer, required `exp`, `iat`, `nbf`, and `jti`, and the age limit. Clock tolerance is zero. Request validators default issuer to `forge/invocation-token`.     |
 | Unverified data                          | `deriveAudience` receives decoded, unverified FIT payload data only to select verification parameters. It is not trusted context.                                                              |
 | Isolated Cloud JWKS routing              | Forge documents that an `icLabel` can select an isolated-cloud JWKS URL. Validate it before URL interpolation; inject the resulting `jwks` or `jwksUrl` rather than changing the RS256 policy. |
 

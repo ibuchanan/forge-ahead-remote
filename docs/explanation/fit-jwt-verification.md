@@ -98,7 +98,19 @@ how the FIT may be used:
 - **Issuer** identifies the expected token issuer.
   Request validators default it to `forge/invocation-token`.
 - **Audience** identifies the Forge application that may accept the token.
-- **Expiry** prevents a previously valid token from being reused indefinitely.
+- **Expiry (`exp`)** is the instant at which the token stops being valid.
+- **Issued at (`iat`)** must not be in the future and limits how old the token can be.
+- **Not before (`nbf`)** prevents the token from being used before it becomes valid.
+- **Token ID (`jti`)** must be present. Verification does not track previously seen IDs.
+
+All four claims are required. The default maximum age is 25 seconds from `iat`,
+matching the interval shown in the
+[documented FIT example](https://developer.atlassian.com/platform/forge/remote/essentials/#the-forge-invocation-token-fit).
+Set `maxTokenAge` (in seconds) in the verifier, request validator, or framework
+adapter to override that limit. The override never bypasses `exp` or `nbf`.
+Clock tolerance is zero: expiry is enforced at `exp`, future `iat` or `nbf`
+values are rejected, and an age greater than the configured maximum is rejected.
+Keep the remote's clock synchronized.
 
 A token is acceptable only when its signature and these checks all succeed.
 A valid signature alone is not enough:
