@@ -1,3 +1,4 @@
+import type { TaskStatusUpdateEvent } from "@a2a-js/sdk";
 import { z } from "zod";
 import {
   createA2aResponseEnvelope,
@@ -8,6 +9,76 @@ import {
   type Task,
   TaskState,
 } from "./a2a";
+
+export type RovoPollingPresentationOptions = {
+  /** Opt in when synchronously returning a paused task for Jira polling. */
+  readonly returnImmediately?: boolean;
+};
+
+const pollingCompactionKey = "forge-ahead/rovo-jira-polling-presentation";
+const pollingCompactionVersion = 1;
+
+function singleTextPart(message: Message | undefined) {
+  const part = message?.parts.length === 1 ? message.parts[0] : undefined;
+  const content = part?.content;
+  if (part && content?.$case === "text" && content.value.trim() !== "") {
+    return { part, text: content.value };
+  }
+}
+
+/**
+ * Projects A2A task-status updates for Jira/Rovo polling, not streaming.
+ * Set `returnImmediately` to compact an initial working-to-pause pair.
+ * The first update is never changed or removed.
+ */
+export function projectRovoTaskStatusUpdates(
+  events: readonly TaskStatusUpdateEvent[],
+  options?: RovoPollingPresentationOptions,
+): TaskStatusUpdateEvent[] {
+  const result = [...events];
+  if (options?.returnImmediately !== true) return result;
+
+  const [working, pause] = events;
+  const status = pause?.status;
+  const message = status?.message;
+  if (
+    working?.status?.state !== TaskState.TASK_STATE_WORKING ||
+    (status?.state !== TaskState.TASK_STATE_INPUT_REQUIRED &&
+      status?.state !== TaskState.TASK_STATE_AUTH_REQUIRED) ||
+    !message ||
+    message.metadata?.[pollingCompactionKey] === pollingCompactionVersion
+  ) {
+    return result;
+  }
+
+  const progress = singleTextPart(working.status.message);
+  const prompt = singleTextPart(message);
+  if (!progress || !prompt) return result;
+
+  result[1] = {
+    ...pause,
+    status: {
+      ...status,
+      message: {
+        ...message,
+        metadata: {
+          ...message.metadata,
+          [pollingCompactionKey]: pollingCompactionVersion,
+        },
+        parts: [
+          {
+            ...prompt.part,
+            content: {
+              $case: "text",
+              value: `${progress.text}\n\n${prompt.text}`,
+            },
+          },
+        ],
+      },
+    },
+  };
+  return result;
+}
 
 export interface SendMessageParams {
   message: Message;

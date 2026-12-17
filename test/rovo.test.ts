@@ -1,10 +1,22 @@
-import { type Message, Role, type Task, TaskState } from "@a2a-js/sdk";
+import {
+  type Message,
+  Role,
+  type Task,
+  TaskState,
+  type TaskStatusUpdateEvent,
+} from "@a2a-js/sdk";
 import { describe, expect, it } from "vitest";
 import {
   formatRovoAgentConnectorResponse,
   formatRovoAgentConnectorTaskResponse,
   isRovoAgentConnectorRequest,
+  projectRovoTaskStatusUpdates,
+  type RovoPollingPresentationOptions,
 } from "../src/rovo";
+
+const immediate = {
+  returnImmediately: true,
+} satisfies RovoPollingPresentationOptions;
 
 function makeTextPart(text: string) {
   return {
@@ -27,6 +39,132 @@ function makeMessage(messageId: string, parts: Message["parts"] = []): Message {
     referenceTaskIds: [],
   };
 }
+
+function makeStatusEvent(
+  state: TaskState,
+  text: string,
+): TaskStatusUpdateEvent {
+  return {
+    taskId: "task-123",
+    contextId: "ctx-456",
+    metadata: { trace: "update" },
+    status: {
+      state,
+      timestamp: "2026-01-01T00:00:00.000Z",
+      message: {
+        ...makeMessage("msg-1", [makeTextPart(text)]),
+        metadata: { source: "agent" },
+      },
+    },
+  };
+}
+
+describe("projectRovoTaskStatusUpdates", () => {
+  it("keeps the Jira polling policy out of the provider-neutral A2A subpath", async () => {
+    expect(await import("../src/a2a")).not.toHaveProperty(
+      "projectRovoTaskStatusUpdates",
+    );
+  });
+
+  it.each([undefined, {}, { returnImmediately: false }])(
+    "returns an untouched shallow copy without opt-in (%j)",
+    (options) => {
+      const source = [
+        makeStatusEvent(TaskState.TASK_STATE_WORKING, "Checking access"),
+        makeStatusEvent(
+          TaskState.TASK_STATE_INPUT_REQUIRED,
+          "Choose a project",
+        ),
+      ];
+      const result = projectRovoTaskStatusUpdates(source, options);
+
+      expect(result).not.toBe(source);
+      expect(result).toHaveLength(source.length);
+      for (const [index, event] of source.entries()) {
+        expect(result[index]).toBe(event);
+      }
+    },
+  );
+
+  it("returns a distinct empty array even with opt-in", () => {
+    const source: readonly TaskStatusUpdateEvent[] = [];
+    const result = projectRovoTaskStatusUpdates(source, immediate);
+
+    expect(result).not.toBe(source);
+    expect(result).toEqual([]);
+  });
+
+  it.each([
+    TaskState.TASK_STATE_INPUT_REQUIRED,
+    TaskState.TASK_STATE_AUTH_REQUIRED,
+  ])("never rewrites an explicit initial pause (%s)", (state) => {
+    const pause = makeStatusEvent(state, "Action required");
+    const result = projectRovoTaskStatusUpdates([pause], immediate);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toBe(pause);
+    expect(pause.status?.message?.parts).toEqual([
+      makeTextPart("Action required"),
+    ]);
+  });
+
+  it("marks the cloned pause without changing its other fields or the source", () => {
+    const source = [
+      makeStatusEvent(TaskState.TASK_STATE_WORKING, "Checking access"),
+      makeStatusEvent(TaskState.TASK_STATE_INPUT_REQUIRED, "Choose a project"),
+    ];
+    const before = structuredClone(source);
+    const [, originalPause] = before;
+
+    const once = projectRovoTaskStatusUpdates(source, immediate);
+    const twice = projectRovoTaskStatusUpdates(once, immediate);
+
+    expect(twice).not.toBe(once);
+    expect(twice).toStrictEqual(once);
+    expect(source).toStrictEqual(before);
+    expect(once[1]).toMatchObject({
+      ...originalPause,
+      status: {
+        ...originalPause.status,
+        message: {
+          ...originalPause.status?.message,
+          parts: [makeTextPart("Checking access\n\nChoose a project")],
+        },
+      },
+    });
+    expect(Object.keys(once[1]?.status?.message?.metadata ?? {})).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^forge-ahead\//)]),
+    );
+  });
+
+  it.each([
+    ["input", TaskState.TASK_STATE_INPUT_REQUIRED],
+    ["auth", TaskState.TASK_STATE_AUTH_REQUIRED],
+  ] as const)(
+    "keeps the initial working update and folds its text into the %s pause",
+    (_name, state) => {
+      const working = makeStatusEvent(
+        TaskState.TASK_STATE_WORKING,
+        "Checking access",
+      );
+      const pause = makeStatusEvent(state, "Choose a project");
+      const done = makeStatusEvent(TaskState.TASK_STATE_COMPLETED, "Done");
+      const source = [working, pause, done];
+
+      const result = projectRovoTaskStatusUpdates(source, immediate);
+
+      expect(result).not.toBe(source);
+      expect(result).toHaveLength(3);
+      expect(result[0]).toBe(working);
+      expect(result[1]).not.toBe(pause);
+      expect(result[1]?.status?.message?.parts[0]?.content).toEqual({
+        $case: "text",
+        value: "Checking access\n\nChoose a project",
+      });
+      expect(result[2]).toBe(done);
+    },
+  );
+});
 
 function makeTask(
   state: TaskState = TaskState.TASK_STATE_SUBMITTED,
