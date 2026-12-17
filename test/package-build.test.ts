@@ -10,6 +10,7 @@ const EXPECTED_SUBPATHS = [
   "./jwt",
   "./context",
   "./invocation",
+  "./health",
   "./a2a",
   "./logging",
   "./rovo",

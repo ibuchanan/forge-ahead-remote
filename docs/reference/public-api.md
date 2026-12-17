@@ -21,6 +21,7 @@
 | `@forge-ahead/remote/jwt`        | `src/jwt.ts`        | Pure JWT parsing and inspection helpers.                                                           |
 | `@forge-ahead/remote/context`    | `src/context.ts`    | Pure Forge Remote context types and builder.                                                       |
 | `@forge-ahead/remote/invocation` | `src/invocation.ts` | Remote Invocation Contract types, presets, and validation.                                         |
+| `@forge-ahead/remote/health`     | `src/health.ts`     | Framework-neutral liveness and readiness reports.                                                  |
 | `@forge-ahead/remote/a2a`        | `src/a2a/index.ts`  | Re-exports `@a2a-js/sdk` A2A types plus legacy task-state helpers and JSON-RPC envelope helpers.   |
 | `@forge-ahead/remote/logging`    | `src/logging.ts`    | Pure, whitelist-only Forge Remote log-record builders; it does not write to a log sink.            |
 | `@forge-ahead/remote/rovo`       | `src/rovo.ts`       | Rovo/Jira remote-agent connector request validation and formatting using `@a2a-js/sdk` task types. |
@@ -261,6 +262,26 @@ at the fetch boundary. Use application-owned logging to diagnose `500`s.
 | `asyncEventInvocation`                                | preset   | Requires Forge Invocation Token authentication plus a system forwarded token and carries `202` acknowledgement metadata. |
 | `scheduledTriggerInvocation`                          | preset   | Requires Forge Invocation Token authentication plus a system forwarded token.                                            |
 | `externalRemoteInvocation`                            | preset   | Uses caller-owned authentication and marks installation ID plus system-token rehydration metadata.                       |
+
+## Health Exports
+
+Import `defineHealthCheck`, `createHealthMonitor`, and `runHealthMonitor` from
+`@forge-ahead/remote/health`. Register each async check with a unique, public-safe
+name and `mode: ["live"]`, `mode: ["ready"]`, or both. Pass the checks, `appVersion`,
+`environment`, and optionally a pre-anonymized `siteHash` to the monitor. Call
+`runHealthMonitor(monitor, { mode: "ready" })` or use `"live"` for liveness.
+
+Checks in the requested mode run concurrently. A check's `timeoutMs` overrides
+`defaultTimeoutMs` (1,000 ms if unset). On timeout, the monitor reports `fail` and
+aborts the check's signal; the check must honor the signal to stop its own I/O.
+Thrown or rejected checks report a generic error without copying the exception.
+
+The `SystemHealthReport` contains the configured metadata, an ISO timestamp,
+checks keyed by name, and the worst `HealthStatus`: `fail` over `warn` over `pass`.
+An empty report is `pass`. Each `ComponentHealth` contains a name, status, and
+latency in milliseconds, with optional `error` and JSON-safe `details`. Use only
+public-safe check results and metadata: the monitor does not scrub caller-supplied
+values. It never reads FIT claims or request data and does not cache or serve HTTP.
 
 ## Logging Exports
 

@@ -6,6 +6,7 @@ export default defineConfig({
     jwt: "./src/jwt.ts",
     context: "./src/context.ts",
     invocation: "./src/invocation.ts",
+    health: "./src/health.ts",
     a2a: "./src/a2a/index.ts",
     logging: "./src/logging.ts",
     rovo: "./src/rovo.ts",
