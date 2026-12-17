@@ -33,8 +33,7 @@ export function summarizeRemoteContext(
   const app = context.fit.app;
   const appId =
     isRecord(app) && typeof app.id === "string" ? app.id : undefined;
-  const principalSubject =
-    typeof context.fit.sub === "string" ? context.fit.sub : undefined;
+  const principal = context.fit.principal;
 
   return {
     verification: {
@@ -45,7 +44,7 @@ export function summarizeRemoteContext(
     },
     fit: {
       ...(appId === undefined ? {} : { appId }),
-      ...(principalSubject === undefined ? {} : { principalSubject }),
+      ...(typeof principal === "string" ? { principalSubject: principal } : {}),
     },
     forwardedTokens: {
       hasSystemToken: context.forwardedTokens?.system !== undefined,

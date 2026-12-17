@@ -52,15 +52,15 @@ function readForwardedToken(
 class ForgeRemoteUser implements User {
   constructor(
     private readonly context: ForgeRemoteContext,
-    private readonly name: string,
+    private readonly principal: string | undefined,
   ) {}
 
   get isAuthenticated(): boolean {
-    return true;
+    return this.principal !== undefined;
   }
 
   get userName(): string {
-    return this.name;
+    return this.principal ?? "";
   }
 
   get forgeRemoteContext(): ForgeRemoteContext {
@@ -113,8 +113,8 @@ export function forgeRemoteAuthMiddleware(
 
 /**
  * A2A {@link UserBuilder} that reads the attached
- * {@link ForgeRemoteContext} and returns an authenticated user whose
- * `userName` is the FIT `sub` claim.
+ * {@link ForgeRemoteContext}. A nonempty string FIT `principal` becomes the
+ * authenticated user's `userName`; otherwise there is no authenticated A2A user.
  */
 export async function forgeRemoteUserBuilder(
   req: ForgeRemoteRequest,
@@ -124,8 +124,11 @@ export async function forgeRemoteUserBuilder(
   if (context === undefined) {
     return new UnauthenticatedUser();
   }
-  const userName = context.fit.sub === undefined ? "" : String(context.fit.sub);
-  return new ForgeRemoteUser(context, userName);
+  const principal = context.fit.principal;
+  return new ForgeRemoteUser(
+    context,
+    typeof principal === "string" && principal !== "" ? principal : undefined,
+  );
 }
 
 /**

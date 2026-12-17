@@ -212,7 +212,13 @@ helpers still exist, they are deprecated and kept only for migration.
 | `forgeRemoteUserBuilder(req)`           | function | A2A `UserBuilder` that reads the attached context.                  |
 | `forgeRemoteServerCallContextBuilder()` | function | Sets the A2A tenant from the authenticated FIT's `context.cloudId`. |
 
-The builder accepts the bare UUID documented for Jira and Confluence in
+`forgeRemoteUserBuilder` uses the verified FIT's `principal` (the invoking
+user's Atlassian account ID) as `userName`. If the principal is absent, empty,
+or not a string, `isAuthenticated` is `false` and `userName` is empty. This does
+not invalidate the verified Forge invocation or discard its tenant. Require an
+authenticated A2A user for operations that act on behalf of a user.
+
+The call-context builder accepts the bare UUID documented for Jira and Confluence in
 [Forge Remote essentials](https://developer.atlassian.com/platform/forge/remote/essentials/),
 as well as legacy Jira site ARIs. It does not interpret ARIs for other products
 or use Bitbucket's `context.workspaceId` as a Cloud ID. A missing or malformed

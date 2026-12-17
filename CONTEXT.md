@@ -219,7 +219,7 @@ _Avoid_: built-in logger, raw context logging, root logging export
 
 **Safe Remote Context Summary**:
 A whitelist-based log value derived from Forge Remote Context that exposes only
-known-safe verification, principal subject, and forwarded-token presence facts.
+known-safe verification, FIT principal, and forwarded-token presence facts.
 It does not recursively log arbitrary Forge Invocation Token claims or profile
 data.
 _Avoid_: redacted context, raw FIT log, claim dump

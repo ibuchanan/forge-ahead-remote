@@ -10,7 +10,9 @@ A Forge Invocation Token payload is intentionally permissive: it may contain cla
 
 A remote-context summary includes only:
 - verification audience and issuer;
-- FIT application ID and principal subject when each is a string; and
+- FIT application ID, when it is a string;
+- FIT `principal`, logged as `principalSubject` when it is a string and omitted
+  otherwise; and
 - booleans that indicate whether forwarded system and user tokens are present.
 
 It never includes forwarded-token values, raw authorization headers, unknown FIT claims, request bodies, message parts, artifacts, error causes, or stack traces. Problem summaries are limited to standard Problem Details fields.

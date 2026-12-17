@@ -7,6 +7,17 @@ import {
 } from "../src/logging";
 
 describe("createRemoteAuthAcceptedRecord", () => {
+  it.each([{ sub: "not-a-principal" }, { principal: { accountId: "user" } }])(
+    "omits principalSubject when there is no string principal (%j)",
+    (fit) => {
+      const record = createRemoteAuthAcceptedRecord({
+        context: { fit, verification: { audience: "app-1" } },
+      });
+
+      expect(record.remoteContext.fit).not.toHaveProperty("principalSubject");
+    },
+  );
+
   it("creates a correlated whitelist-only authentication acceptance record", () => {
     const authorization = "authorization-sentinel";
     const fit = "fit-sentinel";
@@ -18,7 +29,7 @@ describe("createRemoteAuthAcceptedRecord", () => {
       context: {
         fit: {
           app: { id: "ari:cloud:ecosystem::app/example" },
-          sub: "ari:cloud:jira::site/example-user",
+          principal: "655362:312d3308-8954-42b0-aa38-771a10c88656",
           authorization,
           fit,
           arbitraryClaim,
@@ -54,7 +65,7 @@ describe("createRemoteAuthAcceptedRecord", () => {
         },
         fit: {
           appId: "ari:cloud:ecosystem::app/example",
-          principalSubject: "ari:cloud:jira::site/example-user",
+          principalSubject: "655362:312d3308-8954-42b0-aa38-771a10c88656",
         },
         forwardedTokens: {
           hasSystemToken: true,

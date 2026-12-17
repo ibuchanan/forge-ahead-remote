@@ -13,6 +13,7 @@ import {
 } from "./jwt-test-helpers";
 
 const audience = "ari:cloud:ecosystem::app/123";
+const principal = "655362:312d3308-8954-42b0-aa38-771a10c88656";
 
 function makeRequest(
   overrides: Partial<ForgeRemoteRequest> = {},
@@ -71,7 +72,7 @@ describe("forgeRemoteAuthMiddleware", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1", app: { id: audience } },
+      { principal, app: { id: audience } },
       { audience, issuer: "forge/invocation-token" },
     );
     const req = makeRequest({
@@ -92,7 +93,7 @@ describe("forgeRemoteAuthMiddleware", () => {
 
     expect(wasCalled()).toBe(true);
     expect(req.forgeRemoteContext).toBeTruthy();
-    expect(req.forgeRemoteContext?.fit.sub).toBe("user-1");
+    expect(req.forgeRemoteContext?.fit.principal).toBe(principal);
     expect(req.forgeRemoteContext?.forwardedTokens).toEqual({
       system: { kind: "system", token: "system-token" },
       user: { kind: "user", token: "user-token" },
@@ -170,18 +171,18 @@ describe("forgeRemoteAuthMiddleware", () => {
 });
 
 describe("forgeRemoteUserBuilder", () => {
-  it("returns an authenticated user with the FIT subject as userName", async () => {
+  it("returns an authenticated user with the FIT principal as userName", async () => {
     const req = makeRequest({
       forgeRemoteContext: buildForgeRemoteContext({
-        fit: { sub: "user-1" },
-        verification: { audience: "app-1" },
+        fit: { principal },
+        verification: { audience },
       }),
     });
 
     const user = await forgeRemoteUserBuilder(req);
 
     expect(user.isAuthenticated).toBe(true);
-    expect(user.userName).toBe("user-1");
+    expect(user.userName).toBe(principal);
   });
 
   it("returns an unauthenticated user when no context is attached", async () => {
@@ -202,37 +203,43 @@ describe("forgeRemoteServerCallContextBuilder", () => {
     expect(typeof forgeRemoteServerCallContextBuilder).toBe("function");
   });
 
-  it("sets tenant from the bare cloudId in the documented FIT context", async () => {
-    // Forge Remote essentials: Commercial Cloud Confluence invocation.
-    const user = await forgeRemoteUserBuilder(
-      makeRequest({
-        forgeRemoteContext: buildForgeRemoteContext({
-          fit: {
-            context: {
-              cloudId: "d0d52620-3203-4cfa-8db5-f2587155f0dd",
-              moduleKey: "forge-remote-app-boot",
-              siteUrl: "https://example.atlassian.net",
+  it.each([undefined, { accountId: "example-user" }, ""])(
+    "preserves the FIT tenant without an authenticated A2A user for principal %j",
+    async (principal) => {
+      // Forge Remote essentials: Commercial Cloud Confluence context.
+      const user = await forgeRemoteUserBuilder(
+        makeRequest({
+          forgeRemoteContext: buildForgeRemoteContext({
+            fit: {
+              ...(principal === undefined ? {} : { principal }),
+              context: {
+                cloudId: "d0d52620-3203-4cfa-8db5-f2587155f0dd",
+                moduleKey: "forge-remote-app-boot",
+                siteUrl: "https://example.atlassian.net",
+              },
             },
-          },
-          verification: { audience },
+            verification: { audience },
+          }),
         }),
-      }),
-    );
-    const context = forgeRemoteServerCallContextBuilder()({
-      user,
-      headers: {},
-      extensions: undefined,
-    });
+      );
+      const context = forgeRemoteServerCallContextBuilder()({
+        user,
+        headers: {},
+        extensions: undefined,
+      });
 
-    expect(context.tenant).toBe("d0d52620-3203-4cfa-8db5-f2587155f0dd");
-  });
+      expect(context.tenant).toBe("d0d52620-3203-4cfa-8db5-f2587155f0dd");
+      expect(user.isAuthenticated).toBe(false);
+      expect(user.userName).toBe("");
+    },
+  );
 
   it("sets tenant from a legacy Jira site ARI in the FIT context", async () => {
     const { ServerCallContext } = await import("@a2a-js/sdk/server");
     const req = makeRequest({
       forgeRemoteContext: buildForgeRemoteContext({
         fit: {
-          sub: "user-1",
+          principal,
           context: {
             cloudId: "ari:cloud:jira::site/tenant-123",
           },

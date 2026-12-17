@@ -28,7 +28,7 @@ import {
 
 const context = buildForgeRemoteContext({
   fit: {
-    sub: "ari:cloud:jira::site/example-user",
+    principal: "655362:312d3308-8954-42b0-aa38-771a10c88656",
     app: { id: "app-1" },
   },
   verification: {
