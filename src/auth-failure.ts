@@ -118,6 +118,13 @@ export function forbiddenForgeInvocationTokenClaims(): Result<
   return remoteAuthenticationFailure("forbidden-forge-invocation-token-claims");
 }
 
+export function verificationInfrastructureFailure(): Result<
+  never,
+  ProblemDetails
+> {
+  return remoteAuthenticationFailure("verification-infrastructure-failure");
+}
+
 export function verificationFailureFromError(
   error: unknown,
 ): Result<never, ProblemDetails> {

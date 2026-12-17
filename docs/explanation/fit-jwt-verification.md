@@ -116,7 +116,7 @@ how the FIT may be used:
 - **Expiry (`exp`)** is the instant at which the token stops being valid.
 - **Issued at (`iat`)** must not be in the future and limits how old the token can be.
 - **Not before (`nbf`)** prevents the token from being used before it becomes valid.
-- **Token ID (`jti`)** must be present. Verification does not track previously seen IDs.
+- **Token ID (`jti`)** must be present. The library does not track previously seen IDs by default; request validators can use a [caller-supplied replay check](../reference/public-api.md#replay-detection).
 
 All four claims are required. The default maximum age is 25 seconds from `iat`,
 matching the interval shown in the

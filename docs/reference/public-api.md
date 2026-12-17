@@ -111,6 +111,21 @@ at the paths above, including when neither list is set. The payload is
 permissive, so narrow these values before applying your own policy. The
 low-level `verifyJwt` and `verifyAndParseJwt` helpers do not apply these lists.
 
+### Replay detection
+
+For single-use FITs, pass `checkReplay(jti, expiresAt)` to either request
+validator or the Express or Fastify adapter. The callback runs only after FIT
+verification and the configured app, environment, and installation checks.
+`expiresAt` is the verified JWT `exp` in Unix seconds, not milliseconds.
+
+Atomically check and record the `jti` in a store shared by all instances serving
+that app, retaining it until `expiresAt`. Return `true` for first use or `false`
+for reuse, synchronously or asynchronously. Reuse returns the existing 401
+claims-not-permitted response. A throw or rejected promise fails closed with the
+existing 502 verification failure response; callback errors are not sent to
+clients. If the callback is omitted, no replay check is performed. The library
+owns no replay storage, and the low-level JWT helpers do not call the hook.
+
 ### Isolated Cloud JWKS
 
 The request validators and the Express and Fastify adapters accept an

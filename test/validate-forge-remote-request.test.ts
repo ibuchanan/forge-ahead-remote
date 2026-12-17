@@ -64,6 +64,64 @@ describe("validateForgeRemoteRequest", () => {
     expect(context.forwardedTokens).toBeUndefined();
   });
 
+  it("accepts first use and rejects reuse through the replay check", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const exp = Math.floor(Date.now() / 1000) + 60;
+    const token = await signTestJwt(
+      keyPair,
+      { app: { id: TEST_APP_ID }, jti: "single-use-fit", exp },
+      { audience: TEST_APP_ID },
+    );
+    const seen = new Set<string>();
+    const checkReplay = vi.fn(async (jti: string, _expiresAt: number) => {
+      if (seen.has(jti)) return false;
+      seen.add(jti);
+      return true;
+    });
+    const input = {
+      headers: { authorization: `Bearer ${token}` },
+      audience: TEST_APP_ID,
+      jwks: keyPair.jwks,
+      checkReplay,
+    };
+
+    expect((await validateForgeRemoteRequest(input)).isOk()).toBe(true);
+    expectProblem(await validateForgeRemoteRequest(input), {
+      status: 401,
+      detail: "Forge Invocation Token claims are not permitted",
+    });
+    expect(checkReplay.mock.calls).toEqual([
+      ["single-use-fit", exp],
+      ["single-use-fit", exp],
+    ]);
+  });
+
+  it("fails closed when the replay callback rejects, without exposing its error", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const token = await signTestJwt(
+      keyPair,
+      { app: { id: TEST_APP_ID } },
+      { audience: TEST_APP_ID },
+    );
+    // Callback errors must not be classified as JWT errors based on their shape.
+    const storeError = Object.assign(new Error("Replay store unavailable"), {
+      code: "ERR_JWT_EXPIRED",
+    });
+    const result = await validateForgeRemoteRequest({
+      headers: { authorization: `Bearer ${token}` },
+      audience: TEST_APP_ID,
+      jwks: keyPair.jwks,
+      checkReplay: async () => {
+        throw storeError;
+      },
+    });
+
+    expectProblem(result, {
+      status: 502,
+      detail: "Forge Invocation Token verification could not complete",
+    });
+  });
+
   it("rejects a verified development FIT when only production is allowed", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(

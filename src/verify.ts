@@ -7,6 +7,7 @@ import {
   missingOrMalformedAuthorization,
   unsupportedForgeInvocationTokenAlgorithm,
   verificationFailureFromError,
+  verificationInfrastructureFailure,
 } from "./auth-failure";
 import {
   buildForgeRemoteContext,
@@ -113,6 +114,8 @@ export interface ValidateAuthHeaderOptions
   allowedEnvironmentTypes?: readonly string[];
   /** Allowed FIT app.installationId values. Omit for no restriction. */
   allowedInstallationIds?: readonly string[];
+  /** Atomically record first use of a verified FIT. Return true to accept. */
+  checkReplay?: (jti: string, expiresAt: number) => boolean | Promise<boolean>;
   /** Trusted app ID (ari:cloud:ecosystem::app/<uuid>) from remote configuration. */
   audience?: string;
   /**
@@ -258,6 +261,24 @@ async function verifyForgeInvocationTokenFromAuthorization(
         !options.allowedInstallationIds.includes(app.installationId))
     ) {
       return forbiddenForgeInvocationTokenClaims();
+    }
+    if (options.checkReplay !== undefined) {
+      const { jti, exp } = payload;
+      if (
+        typeof jti !== "string" ||
+        jti.length === 0 ||
+        typeof exp !== "number" ||
+        !Number.isFinite(exp)
+      ) {
+        return forbiddenForgeInvocationTokenClaims();
+      }
+      try {
+        if ((await options.checkReplay(jti, exp)) !== true) {
+          return forbiddenForgeInvocationTokenClaims();
+        }
+      } catch {
+        return verificationInfrastructureFailure();
+      }
     }
     return ok({
       payload,
