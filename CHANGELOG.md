@@ -1,76 +1,120 @@
-## Unreleased
+# Changelog
 
-- **Breaking:** HTTP authentication rejections now return a generic `401`
-  body. Log the original validator problem with `createRemoteAuthRejectedRecord`
-  to diagnose the specific reason. `500` and `502` responses are unchanged.
+All notable changes to this project are documented here.
 
-- Use `getForgeApiBaseUrl` with each invocation's verified FIT to migrate to
-  `app.tenantApiBaseUrl`. Forge will make `app.apiBaseUrl` return the tenant URL
-  on June 15, 2027; retirement will be announced separately. Do not cache or
-  reconstruct the URL.
+## [unreleased]
 
-- **Breaking:** FIT verification always checks the `forge/invocation-token`
-  issuer; remove the `issuer` option. Configure audiences as full Forge app IDs
-  (`ari:cloud:ecosystem::app/<uuid>`). Use HTTPS for remote JWKS URLs; opt in
-  explicitly with `allowInsecureJwksUrl: true` only for non-production HTTP.
+### 🚀 Features
 
-## What's Changed in 0.4.0
+- _(auth)_[**breaking**] Route Isolated Cloud FITs to trusted JWKS
+- _(auth)_Allow-list Forge environments and installations
+- _(auth)_Add an opt-in FIT replay check
+- _(context)_Read the API base URL from the verified FIT
 
-- NONE Remove completed implementation specs
-- NONE Add Forge Remote Fastify adapter
-- NONE Add remote health checks feature spec
-- NONE Remove obsolete vendored reference specs and submodules
-- NONE Explain A2A and Forge Remote boundaries
+### 🐛 Bug Fixes
 
-**Full Changelog**: https://github.com/ibuchanan/forge-ahead-remote/compare/v0.3.0...v0.4.0
+- _(auth)_[**breaking**] VULN-2500616 Bind FITs to a trusted app ID
+- _(logging)_Accept ForgeLogger in the remote adapter
+- _(a2a)_Derive tenant from FIT Cloud ID
+- _(a2a)_Derive user identity from FIT principal
+- _(auth)_[**breaking**] Require time-bound FIT claims
+- _(auth)_Reuse JWKS key stores across requests
+- _(auth)_[**breaking**] Validate Forge trust configuration
+- _(auth)_[**breaking**] Redact forwarded OAuth tokens
+- _(auth)_[**breaking**] Reserve 502 for JWKS retrieval failures
+- _(auth)_[**breaking**] Return generic authentication failures
 
-## What's Changed in 0.3.0
+### 📚 Documentation
 
-- NONE Add record logger adapter
-- NONE Add A2A lifecycle records
-- NONE Add pure logging subpath
+- Document agent verification commands
 
-**Full Changelog**: https://github.com/ibuchanan/forge-ahead-remote/compare/v0.2.0...v0.3.0
+## [0.4.0] - 2026-09-20
 
-## What's Changed in 0.2.0
+### 🚀 Features
 
-- Configure git-cliff for conventional commits and version bumping
-- NONE Ship CommonJS builds and add pack:check
-- NONE Align A2A types with @a2a-js/sdk and add Forge Express adapters
-- NONE Handle optional status in toHttpAuthFailureResponse
-- NONE Set up lefthook
-- NONE Deduplicate working signal mapping
-- NONE Allow start signal summaries
-- NONE Document remote logging design
-- NONE Add Diataxis documentation set
-- NONE Reconcile future-work tickets with tickets 17-24
-- NONE Mark tickets 17-24 and roadmap themes 1-2 done
-- NONE Fix import order in expected-claims.ts
-- NONE Decompose a2a subpath and dedupe JSON-RPC envelope
-- NONE Add Rovo Agent Connector Formatting
-- NONE Add Rovo subpath method narrowing
-- NONE Add A2A JSON-RPC envelope helpers
-- NONE Add Remote Agent Signal Mapping
-- NONE Add zod-backed A2A stream validation
-- NONE Add A2A subpath contract layer
-- NONE Add Remote Invocation Contract presets
-- NONE Add invocation subpath contract builder
-- NONE Plan Remote Invocation Contract and A2A layers
-- NONE Deepen remote context builder
-- NONE Remove completed extraction spec and tickets
-- NONE Add Forge Remote capability roadmap
-- NONE Classify unsigned tokens as auth rejections
-- NONE Add missing package.json export conventions
-- NONE Ignore specs directory
-- NONE Deepen remote auth policies
-- NONE Move migration notes out of root docs
-- NONE Document extraction proof and migration path
-- NONE Lock the public API and dependency boundaries
-- NONE Ship Forge Remote request validation
-- NONE Deflake tampered-signature verification tests
-- NONE Ship the Auth Header Validator
-- NONE Ship the root verification shell
-- NONE Ship the pure Forge Remote Context core
-- NONE Ship the pure JWT core
+- _(fastify)_Add Forge Remote Fastify adapter
 
-**Full Changelog**: https://github.com/ibuchanan/forge-ahead-remote/compare/v0.1.0...v0.2.0
+### 📚 Documentation
+
+- Explain A2A and Forge Remote boundaries
+- _(specs)_Add remote health checks feature spec
+
+### ⚙️ Miscellaneous Tasks
+
+- _(specs)_Remove obsolete vendored reference specs and submodules
+- _(specs)_Remove completed implementation specs
+
+## [0.3.0] - 2026-08-23
+
+### 🚀 Features
+
+- _(logging)_Add pure logging subpath
+- _(logging)_Add A2A lifecycle records
+- _(logging)_Add record logger adapter
+
+## [0.2.0] - 2026-08-15
+
+### 🚀 Features
+
+- _(jwt)_Ship the pure JWT core
+- _(context)_Ship the pure Forge Remote Context core
+- _(verify)_Ship the root verification shell
+- _(verify)_Ship the Auth Header Validator
+- _(verify)_Ship Forge Remote request validation
+- _(remote)_Lock the public API and dependency boundaries
+- _(remote)_Add invocation subpath contract builder
+- _(remote)_Add Remote Invocation Contract presets
+- _(remote)_Add A2A subpath contract layer
+- _(remote)_Add zod-backed A2A stream validation
+- _(remote)_Add Remote Agent Signal Mapping
+- _(remote)_Add A2A JSON-RPC envelope helpers
+- _(remote)_Add Rovo subpath method narrowing
+- _(remote)_Add Rovo Agent Connector Formatting
+- _(a2a)_Allow start signal summaries
+- Align A2A types with @a2a-js/sdk and add Forge Express adapters
+
+### 🐛 Bug Fixes
+
+- _(test)_Deflake tampered-signature verification tests
+- _(auth)_Classify unsigned tokens as auth rejections
+- _(verify)_Handle optional status in toHttpAuthFailureResponse
+
+### 💼 Other
+
+- Ship CommonJS builds and add pack:check
+
+### 🚜 Refactor
+
+- _(auth)_Deepen remote auth policies
+- _(context)_Deepen remote context builder
+- _(remote)_Decompose a2a subpath and dedupe JSON-RPC envelope
+- _(a2a)_Deduplicate working signal mapping
+
+### 📚 Documentation
+
+- _(remote)_Document extraction proof and migration path
+- _(remote)_Move migration notes out of root docs
+- _(remote)_Add Forge Remote capability roadmap
+- _(remote)_Remove completed extraction spec and tickets
+- _(remote)_Plan Remote Invocation Contract and A2A layers
+- _(remote)_Mark tickets 17-24 and roadmap themes 1-2 done
+- _(remote)_Reconcile future-work tickets with tickets 17-24
+- Add Diataxis documentation set
+- _(logging)_Document remote logging design
+
+### ⚙️ Miscellaneous Tasks
+
+- _(fallow)_Ignore specs directory
+- _(remote)_Add missing package.json export conventions
+- _(remote)_Fix import order in expected-claims.ts
+- _(devtools)_Set up lefthook
+
+## [0.1.0] - 2026-07-15
+
+### 📚 Documentation
+
+- _(remote)_Specify Forge Remote auth extraction
+
+### ⚙️ Miscellaneous Tasks
+
+- _(remote)_Establish @forge-ahead/remote package baseline
