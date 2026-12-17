@@ -276,12 +276,20 @@ Checks in the requested mode run concurrently. A check's `timeoutMs` overrides
 aborts the check's signal; the check must honor the signal to stop its own I/O.
 Thrown or rejected checks report a generic error without copying the exception.
 
+Set `readinessTtlMs` to a positive number to reuse a readiness report for that
+many milliseconds after checks finish. The cache belongs to one monitor instance
+in one process; it is not shared storage. By default, or with a TTL of `0`, completed
+reports are not cached. Use `runHealthMonitor(monitor, { mode: "ready", force: true })`
+to bypass a cached report. Readiness probes that need a refresh share the same
+in-flight run, even when forced. Liveness always runs independently. Inject
+`now: () => epochMilliseconds` to control cache expiry and report timestamps in tests.
+
 The `SystemHealthReport` contains the configured metadata, an ISO timestamp,
 checks keyed by name, and the worst `HealthStatus`: `fail` over `warn` over `pass`.
 An empty report is `pass`. Each `ComponentHealth` contains a name, status, and
 latency in milliseconds, with optional `error` and JSON-safe `details`. Use only
 public-safe check results and metadata: the monitor does not scrub caller-supplied
-values. It never reads FIT claims or request data and does not cache or serve HTTP.
+values. It never reads FIT claims or request data and does not serve HTTP.
 
 ## Logging Exports
 
