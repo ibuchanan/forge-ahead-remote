@@ -133,6 +133,7 @@ subpath only creates sink-neutral structured records.
 ## Documentation
 
 Platform references:
+
 - [Forge](https://go.atlassian.com/forge)
 - [Forge Remote overview](https://developer.atlassian.com/platform/forge/remote/)
 - [Forge Remote essentials](https://developer.atlassian.com/platform/forge/remote/essentials/)

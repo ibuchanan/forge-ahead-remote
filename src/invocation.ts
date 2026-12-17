@@ -10,8 +10,7 @@ import type {
 } from "./context";
 
 export type RemoteInvocationAuthentication =
-  | "forge-invocation-token"
-  | "caller-owned";
+  "forge-invocation-token" | "caller-owned";
 
 export interface RemoteInvocationContractForwardedTokenRequirements {
   system?: boolean;

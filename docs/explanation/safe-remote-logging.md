@@ -9,6 +9,7 @@ This boundary keeps authentication and protocol helpers usable in any runtime wh
 A Forge Invocation Token payload is intentionally permissive: it may contain claims that an application must not disclose. Logging therefore uses allowlisted summaries rather than copying a `ForgeRemoteContext` or recursively redacting an arbitrary request object.
 
 A remote-context summary includes only:
+
 - verification audience and issuer;
 - FIT application ID, when it is a string;
 - FIT `principal`, logged as `principalSubject` when it is a string and omitted

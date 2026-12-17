@@ -125,6 +125,7 @@ configuration match still means 401, not a token-derived fallback. See
 
 The request validators (`validateAuthHeader` and `validateForgeRemoteRequest`)
 and the Express and Fastify adapters accept two optional settings:
+
 - `allowedEnvironmentTypes`: match `app.environment.type` exactly. For example,
   set `["PRODUCTION"]` to keep development and staging invocations off a
   production remote, even when they share the same app ID.

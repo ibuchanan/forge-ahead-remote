@@ -49,6 +49,7 @@ cited in the [Public API Reference](../reference/public-api.md).
 
 [Forge Remote essentials](https://developer.atlassian.com/platform/forge/remote/essentials/#verifying-remote-requests)
 requires two separate checks in addition to signature verification:
+
 1. Verify the JWT audience (`aud`) against the app ID configured by the remote
    operator from a trusted source, such as the Forge developer console.
 2. Verify that `app.id` in the signature-verified payload matches that same
@@ -110,6 +111,7 @@ on its own.
 After signature verification,
 the package checks the claims that constrain
 how the FIT may be used:
+
 - **Issuer** identifies the expected token issuer.
   Request validators default it to `forge/invocation-token`.
 - **Audience** identifies the Forge application that may accept the token.

@@ -39,10 +39,7 @@ export interface ResubscribeTaskParams {
 }
 
 export type RovoAgentConnectorMethod =
-  | "message/send"
-  | "tasks/get"
-  | "tasks/cancel"
-  | "tasks/resubscribe";
+  "message/send" | "tasks/get" | "tasks/cancel" | "tasks/resubscribe";
 
 export interface RovoAgentConnectorRequest {
   jsonrpc: "2.0";
