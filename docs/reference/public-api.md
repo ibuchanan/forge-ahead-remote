@@ -90,6 +90,27 @@ by `deriveAudience` are configuration errors when the lookup runs. No trusted
 configuration match still means 401, not a token-derived fallback. See
 [App binding required by Forge](../explanation/fit-jwt-verification.md#app-binding-required-by-forge).
 
+### Environment and installation allow-lists
+
+The request validators (`validateAuthHeader` and `validateForgeRemoteRequest`)
+and the Express and Fastify adapters accept two optional settings:
+- `allowedEnvironmentTypes`: match `app.environment.type` exactly. For example,
+  set `["PRODUCTION"]` to keep development and staging invocations off a
+  production remote, even when they share the same app ID.
+- `allowedInstallationIds`: match the complete `app.installationId` exactly.
+  Use this to serve only specific installations. Update the list when an
+  approved installation is reinstalled, since Forge can assign a new ID.
+
+Omitting a list leaves that claim unrestricted; an empty list denies all
+invocations. When both lists are set, both must match. These checks run after
+signature verification. A missing, non-string, or unlisted claim for a
+configured list returns the existing 401 claims-not-permitted failure.
+
+On success, both claims remain available in the verified `context.fit` payload
+at the paths above, including when neither list is set. The payload is
+permissive, so narrow these values before applying your own policy. The
+low-level `verifyJwt` and `verifyAndParseJwt` helpers do not apply these lists.
+
 ### Isolated Cloud JWKS
 
 The request validators and the Express and Fastify adapters accept an

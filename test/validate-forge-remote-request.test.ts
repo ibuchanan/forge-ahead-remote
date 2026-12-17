@@ -64,6 +64,110 @@ describe("validateForgeRemoteRequest", () => {
     expect(context.forwardedTokens).toBeUndefined();
   });
 
+  it("rejects a verified development FIT when only production is allowed", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const token = await signTestJwt(
+      keyPair,
+      { app: { id: TEST_APP_ID, environment: { type: "DEVELOPMENT" } } },
+      { audience: TEST_APP_ID },
+    );
+
+    const result = await validateForgeRemoteRequest({
+      headers: { authorization: `Bearer ${token}` },
+      audience: TEST_APP_ID,
+      jwks: keyPair.jwks,
+      allowedEnvironmentTypes: ["PRODUCTION"],
+    });
+
+    expectProblem(result, {
+      status: 401,
+      detail: "Forge Invocation Token claims are not permitted",
+    });
+  });
+
+  it("rejects a verified FIT for an installation outside the allow-list", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const token = await signTestJwt(
+      keyPair,
+      { app: { id: TEST_APP_ID, installationId: "installation-a" } },
+      { audience: TEST_APP_ID },
+    );
+
+    const result = await validateForgeRemoteRequest({
+      headers: { authorization: `Bearer ${token}` },
+      audience: TEST_APP_ID,
+      jwks: keyPair.jwks,
+      allowedInstallationIds: ["installation-b"],
+    });
+
+    expectProblem(result, {
+      status: 401,
+      detail: "Forge Invocation Token claims are not permitted",
+    });
+  });
+
+  it.each([
+    ["without a policy", {}],
+    [
+      "with both lists matching",
+      {
+        allowedEnvironmentTypes: ["PRODUCTION"],
+        allowedInstallationIds: ["installation-a"],
+      },
+    ],
+  ] as const)(
+    "exposes the verified environment and installation %s",
+    async (_scenario, policy) => {
+      const keyPair = await generateTestKeyPair("test-kid");
+      const app = {
+        id: TEST_APP_ID,
+        environment: { type: "PRODUCTION" },
+        installationId: "installation-a",
+      };
+      const token = await signTestJwt(
+        keyPair,
+        { app },
+        { audience: TEST_APP_ID },
+      );
+
+      const result = await validateForgeRemoteRequest({
+        headers: { authorization: `Bearer ${token}` },
+        audience: TEST_APP_ID,
+        jwks: keyPair.jwks,
+        ...policy,
+      });
+
+      expect(result._unsafeUnwrap().fit.app).toEqual(app);
+    },
+  );
+
+  it.each([
+    ["environment", { allowedEnvironmentTypes: ["PRODUCTION"] }],
+    ["installation", { allowedInstallationIds: ["installation-a"] }],
+  ] as const)(
+    "rejects a FIT missing its %s when restricted",
+    async (_claim, policy) => {
+      const keyPair = await generateTestKeyPair("test-kid");
+      const token = await signTestJwt(
+        keyPair,
+        { app: { id: TEST_APP_ID } },
+        { audience: TEST_APP_ID },
+      );
+
+      const result = await validateForgeRemoteRequest({
+        headers: { authorization: `Bearer ${token}` },
+        audience: TEST_APP_ID,
+        jwks: keyPair.jwks,
+        ...policy,
+      });
+
+      expectProblem(result, {
+        status: 401,
+        detail: "Forge Invocation Token claims are not permitted",
+      });
+    },
+  );
+
   it("maps forwarded system and user token headers to normalized token objects", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(

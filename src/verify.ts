@@ -109,6 +109,10 @@ export interface ValidateAuthHeaderOptions
     jwksUrlTemplate: string;
     allowedLabels: readonly string[];
   };
+  /** Allowed FIT app.environment.type values. Omit for no restriction. */
+  allowedEnvironmentTypes?: readonly string[];
+  /** Allowed FIT app.installationId values. Omit for no restriction. */
+  allowedInstallationIds?: readonly string[];
   /** Trusted app ID (ari:cloud:ecosystem::app/<uuid>) from remote configuration. */
   audience?: string;
   /**
@@ -231,6 +235,28 @@ async function verifyForgeInvocationTokenFromAuthorization(
       maxTokenAge: options.maxTokenAge,
     });
     if (resolveAppId(payload) !== audience) {
+      return forbiddenForgeInvocationTokenClaims();
+    }
+    const app = payload.app as Record<string, unknown>;
+    const environment = app.environment;
+    const environmentType =
+      typeof environment === "object" &&
+      environment !== null &&
+      "type" in environment
+        ? environment.type
+        : undefined;
+    if (
+      options.allowedEnvironmentTypes !== undefined &&
+      (typeof environmentType !== "string" ||
+        !options.allowedEnvironmentTypes.includes(environmentType))
+    ) {
+      return forbiddenForgeInvocationTokenClaims();
+    }
+    if (
+      options.allowedInstallationIds !== undefined &&
+      (typeof app.installationId !== "string" ||
+        !options.allowedInstallationIds.includes(app.installationId))
+    ) {
       return forbiddenForgeInvocationTokenClaims();
     }
     return ok({
