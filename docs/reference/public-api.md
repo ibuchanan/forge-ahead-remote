@@ -41,7 +41,7 @@
 | `buildForgeRemoteContext(input)`     | function | Builds a `ForgeRemoteContext` from already verified values.                 |
 | `parseJwt(jwt)`                      | function | Parses a three-part JWT without verifying it.                               |
 | `getKeyIdFromToken(jwt)`             | function | Returns the JWT header `kid` when it is a string.                           |
-| `extractCloudId(ari)`                | function | Extracts a Jira `cloudId` from an Atlassian site ARI.                       |
+| `extractCloudId(value)`              | function | Returns a bare Cloud ID UUID or extracts one from a legacy Jira site ARI.   |
 | `isJwtExpired(jwt, nowEpochSeconds)` | function | Returns `true` when the JWT `exp` claim is numeric and expired.             |
 | `JwtParseError`                      | class    | Error thrown by malformed JWT parsing.                                      |
 
@@ -204,13 +204,20 @@ helpers still exist, they are deprecated and kept only for migration.
 
 ## Express Exports
 
-| Export                                  | Kind     | Description                                                                       |
-| --------------------------------------- | -------- | --------------------------------------------------------------------------------- |
-| `ForgeRemoteRequest`                    | type     | Express `Request` extended with `forgeRemoteContext?`.                            |
-| `ForgeRemoteAuthMiddlewareOptions`      | type     | FIT validation options plus forwarded-token header names.                         |
-| `forgeRemoteAuthMiddleware(options)`    | function | Express middleware that validates the FIT and attaches the context.               |
-| `forgeRemoteUserBuilder(req)`           | function | A2A `UserBuilder` that reads the attached context.                                |
-| `forgeRemoteServerCallContextBuilder()` | function | Returns an A2A `ServerCallContextBuilder` that sets tenant from the Jira cloudId. |
+| Export                                  | Kind     | Description                                                         |
+| --------------------------------------- | -------- | ------------------------------------------------------------------- |
+| `ForgeRemoteRequest`                    | type     | Express `Request` extended with `forgeRemoteContext?`.              |
+| `ForgeRemoteAuthMiddlewareOptions`      | type     | FIT validation options plus forwarded-token header names.           |
+| `forgeRemoteAuthMiddleware(options)`    | function | Express middleware that validates the FIT and attaches the context. |
+| `forgeRemoteUserBuilder(req)`           | function | A2A `UserBuilder` that reads the attached context.                  |
+| `forgeRemoteServerCallContextBuilder()` | function | Sets the A2A tenant from the authenticated FIT's `context.cloudId`. |
+
+The builder accepts the bare UUID documented for Jira and Confluence in
+[Forge Remote essentials](https://developer.atlassian.com/platform/forge/remote/essentials/),
+as well as legacy Jira site ARIs. It does not interpret ARIs for other products
+or use Bitbucket's `context.workspaceId` as a Cloud ID. A missing or malformed
+Cloud ID leaves `tenant` undefined. Reject tenant-scoped requests before reading
+or writing data if `tenant` is undefined; do not fall back to a shared tenant.
 
 ## Fastify Exports
 

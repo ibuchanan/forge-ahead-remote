@@ -1,15 +1,16 @@
 /**
- * Extracts the Jira cloud identifier (`cloudId`) from an Atlassian Resource
- * Identifier (ARI) for a Jira site.
- *
- * Returns `undefined` when the input is not a Jira site ARI or is malformed.
+ * Returns a bare UUID cloud identifier unchanged or extracts the identifier
+ * from a legacy Jira site ARI. Returns `undefined` for other inputs.
  *
  * Example: `ari:cloud:jira::site/abc-123` → `abc-123`
  */
-export function extractCloudId(ari: string | undefined): string | undefined {
-  if (ari === undefined) {
+export function extractCloudId(value: string | undefined): string | undefined {
+  if (value === undefined) {
     return undefined;
   }
-  const match = /^ari:cloud:jira::site\/(.+)$/.exec(ari);
+  if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
+    return value;
+  }
+  const match = /^ari:cloud:jira::site\/([a-z0-9_-]+)$/i.exec(value);
   return match?.[1];
 }

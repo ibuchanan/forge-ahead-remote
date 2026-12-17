@@ -52,10 +52,9 @@ These are not A2A concepts. They remain the responsibility of
 `ForgeRemoteContext` only after validating the FIT. The context carries
 verification metadata and forwarded tokens as distinct, opaque values.
 
-The package also parses Forge-specific data such as a Jira `cloudId` from a
-site ARI. That small helper belongs here because it captures a recurring
-Atlassian convention without teaching a generic A2A SDK about Atlassian
-identifiers.
+The package recognizes Forge Cloud IDs as bare UUIDs or, for compatibility,
+extracts them from legacy Jira site ARIs. This logic belongs here so the
+A2A SDK does not need to understand Atlassian identifiers.
 
 ## Authentication is composed before A2A handling
 

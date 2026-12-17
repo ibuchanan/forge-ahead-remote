@@ -130,8 +130,8 @@ export async function forgeRemoteUserBuilder(
 
 /**
  * A2A {@link ServerCallContextBuilder} that sets the A2A tenant to the
- * Jira `cloudId` extracted from the FIT context carried by the authenticated
- * user.
+ * site identifier from the authenticated user's FIT `context.cloudId`.
+ * Missing or unsupported identifiers leave the tenant unset.
  */
 export function forgeRemoteServerCallContextBuilder(): ServerCallContextBuilder {
   return (options) => {

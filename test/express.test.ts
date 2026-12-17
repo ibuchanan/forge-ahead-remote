@@ -202,7 +202,32 @@ describe("forgeRemoteServerCallContextBuilder", () => {
     expect(typeof forgeRemoteServerCallContextBuilder).toBe("function");
   });
 
-  it("sets tenant from the Jira cloudId in the FIT context", async () => {
+  it("sets tenant from the bare cloudId in the documented FIT context", async () => {
+    // Forge Remote essentials: Commercial Cloud Confluence invocation.
+    const user = await forgeRemoteUserBuilder(
+      makeRequest({
+        forgeRemoteContext: buildForgeRemoteContext({
+          fit: {
+            context: {
+              cloudId: "d0d52620-3203-4cfa-8db5-f2587155f0dd",
+              moduleKey: "forge-remote-app-boot",
+              siteUrl: "https://example.atlassian.net",
+            },
+          },
+          verification: { audience },
+        }),
+      }),
+    );
+    const context = forgeRemoteServerCallContextBuilder()({
+      user,
+      headers: {},
+      extensions: undefined,
+    });
+
+    expect(context.tenant).toBe("d0d52620-3203-4cfa-8db5-f2587155f0dd");
+  });
+
+  it("sets tenant from a legacy Jira site ARI in the FIT context", async () => {
     const { ServerCallContext } = await import("@a2a-js/sdk/server");
     const req = makeRequest({
       forgeRemoteContext: buildForgeRemoteContext({
@@ -226,5 +251,40 @@ describe("forgeRemoteServerCallContextBuilder", () => {
 
     expect(context).toBeInstanceOf(ServerCallContext);
     expect(context.tenant).toBe("tenant-123");
+  });
+
+  it.each([
+    ["missing context", undefined],
+    ["context without a cloudId", {}],
+    [
+      "a Bitbucket workspace ID",
+      { workspaceId: "{b7ea02c9-0871-4858-a2a6-a190d7de977c}" },
+    ],
+    ["a non-string cloudId", { cloudId: 123 }],
+    ["a malformed bare cloudId", { cloudId: "not-a-uuid" }],
+    [
+      "a malformed Jira site ARI",
+      { cloudId: "ari:cloud:jira::site/tenant-123/extra" },
+    ],
+    [
+      "a non-Jira site ARI",
+      { cloudId: "ari:cloud:confluence::site/tenant-123" },
+    ],
+  ])("leaves tenant unset for %s", async (_scenario, fitContext) => {
+    const user = await forgeRemoteUserBuilder(
+      makeRequest({
+        forgeRemoteContext: buildForgeRemoteContext({
+          fit: { context: fitContext },
+          verification: { audience },
+        }),
+      }),
+    );
+    const context = forgeRemoteServerCallContextBuilder()({
+      user,
+      headers: {},
+      extensions: undefined,
+    });
+
+    expect(context.tenant).toBeUndefined();
   });
 });
