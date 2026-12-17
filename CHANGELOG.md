@@ -1,3 +1,23 @@
+## What's Changed in 1.0.0
+
+- Return generic authentication failures
+- Reserve 502 for JWKS retrieval failures
+- Read the API base URL from the verified FIT
+- Redact forwarded OAuth tokens
+- Add an opt-in FIT replay check
+- Allow-list Forge environments and installations
+- Route Isolated Cloud FITs to trusted JWKS
+- Validate Forge trust configuration
+- Reuse JWKS key stores across requests
+- Require time-bound FIT claims
+- Derive user identity from FIT principal
+- Derive tenant from FIT Cloud ID
+- Accept ForgeLogger in the remote adapter
+- VULN-2500616 Bind FITs to a trusted app ID
+- NONE Document agent verification commands
+
+**Full Changelog**: https://github.com/ibuchanan/forge-ahead-remote/compare/v0.4.0...v1.0.0
+
 ## Unreleased
 
 - **Breaking:** HTTP authentication rejections now return a generic `401`
