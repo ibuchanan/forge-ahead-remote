@@ -30,6 +30,7 @@ describe("public API surface", () => {
         "buildForgeRemoteContext",
         "createJwksKeyStore",
         "extractCloudId",
+        "getForgeApiBaseUrl",
         "getKeyIdFromToken",
         "isJwtExpired",
         "parseJwt",

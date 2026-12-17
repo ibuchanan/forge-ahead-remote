@@ -8,7 +8,7 @@ export type {
   ForwardedForgeToken,
   ForwardedForgeTokenKind,
 } from "./context";
-export { buildForgeRemoteContext } from "./context";
+export { buildForgeRemoteContext, getForgeApiBaseUrl } from "./context";
 export type { JwtHeader, JwtPayload, JwtToken } from "./jwt";
 export {
   getKeyIdFromToken,

@@ -4,6 +4,23 @@ export interface ForgeInvocationTokenPayload extends JwtPayload {
   [claim: string]: unknown;
 }
 
+/** Read the product API base URL from the current invocation's verified FIT. */
+export function getForgeApiBaseUrl(
+  fit: ForgeInvocationTokenPayload,
+): string | undefined {
+  const { app } = fit;
+  if (app === null || typeof app !== "object") {
+    return undefined;
+  }
+  const { tenantApiBaseUrl, apiBaseUrl } = app as Record<string, unknown>;
+  if (typeof tenantApiBaseUrl === "string" && tenantApiBaseUrl !== "") {
+    return tenantApiBaseUrl;
+  }
+  return typeof apiBaseUrl === "string" && apiBaseUrl !== ""
+    ? apiBaseUrl
+    : undefined;
+}
+
 export interface ForgeRemoteContextVerification {
   audience: string;
   issuer?: string;

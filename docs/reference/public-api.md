@@ -42,6 +42,7 @@
 | `parseJwt(jwt)`                      | function | Parses a three-part JWT without verifying it.                               |
 | `getKeyIdFromToken(jwt)`             | function | Returns the JWT header `kid` when it is a string.                           |
 | `extractCloudId(value)`              | function | Returns a bare Cloud ID UUID or extracts one from a legacy Jira site ARI.   |
+| `getForgeApiBaseUrl(fit)`            | function | Reads the opaque product API base URL from the current verified FIT.        |
 | `isJwtExpired(jwt, nowEpochSeconds)` | function | Returns `true` when the JWT `exp` claim is numeric and expired.             |
 | `JwtParseError`                      | class    | Error thrown by malformed JWT parsing.                                      |
 
@@ -66,6 +67,22 @@
 | `JwtHeader`                         | Permissive JWT header object.                                      |
 | `JwtPayload`                        | Permissive JWT payload object.                                     |
 | `JwtToken`                          | Parsed JWT header, payload, and signature.                         |
+
+## Reading the Atlassian product API base URL
+
+Import `getForgeApiBaseUrl` from `@forge-ahead/remote/context` or the root
+entrypoint. Call `getForgeApiBaseUrl(context.fit)` after validating each
+invocation. It returns `app.tenantApiBaseUrl` unchanged, falling back to
+`app.apiBaseUrl` when the tenant URL is unavailable. If neither claim provides
+an API base URL, it returns `undefined`; skip the outbound API call rather
+than using a default host.
+
+Treat the base URL as opaque: append only the product API endpoint path.
+Do not cache it, normalize it, or reconstruct it from a site hostname or cloud
+ID. Migrate to the tenant URL by **June 15, 2027**. On that date the legacy
+claim starts returning the same URL as the tenant claim; Forge will announce
+full retirement separately. See [Forge Remote essentials](https://developer.atlassian.com/platform/forge/remote/essentials/#the-forge-invocation-token--fit-)
+and the [Forge changelog](https://developer.atlassian.com/platform/forge/changelog/).
 
 ## Reading forwarded OAuth tokens
 

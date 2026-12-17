@@ -1,6 +1,39 @@
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
-import { buildForgeRemoteContext } from "../src/context";
+import { buildForgeRemoteContext, getForgeApiBaseUrl } from "../src/context";
+
+it("returns the tenant API base URL unchanged when both FIT claims exist", () => {
+  expect(
+    getForgeApiBaseUrl({
+      app: {
+        tenantApiBaseUrl: "https://TENANT.example.test:443/gateway/%7e",
+        apiBaseUrl: "https://legacy.example.test/ex/jira/cloud-id",
+      },
+    }),
+  ).toBe("https://TENANT.example.test:443/gateway/%7e");
+});
+
+it("falls back to the legacy API base URL on an invocation without the tenant claim", () => {
+  expect(
+    getForgeApiBaseUrl({
+      app: { apiBaseUrl: "https://legacy.example.test/ex/jira/cloud-id" },
+    }),
+  ).toBe("https://legacy.example.test/ex/jira/cloud-id");
+});
+
+it("does not construct or reuse a URL when neither claim exists", () => {
+  const fit = {
+    app: { tenantApiBaseUrl: "https://tenant.example.test/gateway" },
+  };
+  expect(getForgeApiBaseUrl(fit)).toBe("https://tenant.example.test/gateway");
+  expect(
+    getForgeApiBaseUrl({
+      app: { id: "ari:cloud:ecosystem::app/123" },
+      context: { cloudId: "cloud-id" },
+    }),
+  ).toBeUndefined();
+  expect(getForgeApiBaseUrl({})).toBeUndefined();
+});
 
 describe("buildForgeRemoteContext", () => {
   it("builds a context from a verified FIT payload and verification metadata", () => {

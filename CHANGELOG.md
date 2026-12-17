@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Use `getForgeApiBaseUrl` with each invocation's verified FIT to migrate to
+  `app.tenantApiBaseUrl`. Forge will make `app.apiBaseUrl` return the tenant URL
+  on June 15, 2027; retirement will be announced separately. Do not cache or
+  reconstruct the URL.
+
 - **Breaking:** FIT verification always checks the `forge/invocation-token`
   issuer; remove the `issuer` option. Configure audiences as full Forge app IDs
   (`ari:cloud:ecosystem::app/<uuid>`). Use HTTPS for remote JWKS URLs; opt in
