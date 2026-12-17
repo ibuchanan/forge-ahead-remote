@@ -95,10 +95,9 @@ describe("forgeRemoteAuthMiddleware", () => {
     expect(wasCalled()).toBe(true);
     expect(req.forgeRemoteContext).toBeTruthy();
     expect(req.forgeRemoteContext?.fit.principal).toBe(principal);
-    expect(req.forgeRemoteContext?.forwardedTokens).toEqual({
-      system: { kind: "system", token: "system-token" },
-      user: { kind: "user", token: "user-token" },
-    });
+    const tokens = req.forgeRemoteContext?.forwardedTokens;
+    expect(tokens?.system?.token).toBe("system-token");
+    expect(tokens?.user?.token).toBe("user-token");
   });
 
   it("rejects a missing authorization header with 401", async () => {

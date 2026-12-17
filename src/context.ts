@@ -13,7 +13,8 @@ export type ForwardedForgeTokenKind = "system" | "user";
 
 export interface ForwardedForgeToken {
   kind: ForwardedForgeTokenKind;
-  token: string;
+  /** Read directly for outbound authentication; never log this value. */
+  readonly token: string;
 }
 
 export interface ForgeRemoteContextForwardedTokens {
@@ -40,11 +41,26 @@ function buildVerification(
   return verification;
 }
 
-function buildForwardedToken(
-  kind: ForwardedForgeTokenKind,
-  token: string,
-): ForwardedForgeToken {
-  return { kind, token };
+class RedactedForwardedToken implements ForwardedForgeToken {
+  kind: ForwardedForgeTokenKind;
+  readonly #token: string;
+
+  constructor(kind: ForwardedForgeTokenKind, token: string) {
+    this.kind = kind;
+    this.#token = token;
+  }
+
+  get token(): string {
+    return this.#token;
+  }
+
+  toJSON(): ForwardedForgeToken {
+    return { kind: this.kind, token: "[REDACTED]" };
+  }
+
+  [Symbol.for("nodejs.util.inspect.custom")](): ForwardedForgeToken {
+    return this.toJSON();
+  }
 }
 
 function buildForwardedTokens(
@@ -58,13 +74,13 @@ function buildForwardedTokens(
   }
   const forwardedTokens: ForgeRemoteContextForwardedTokens = {};
   if (input.forwardedSystemToken !== undefined) {
-    forwardedTokens.system = buildForwardedToken(
+    forwardedTokens.system = new RedactedForwardedToken(
       "system",
       input.forwardedSystemToken,
     );
   }
   if (input.forwardedUserToken !== undefined) {
-    forwardedTokens.user = buildForwardedToken(
+    forwardedTokens.user = new RedactedForwardedToken(
       "user",
       input.forwardedUserToken,
     );

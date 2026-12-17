@@ -1,5 +1,6 @@
 import fastify from "fastify";
 import { describe, expect, it } from "vitest";
+import type { ForgeRemoteContext } from "../src/context";
 import { forgeRemoteAuthHook } from "../src/fastify";
 import {
   generateTestKeyPair,
@@ -44,8 +45,8 @@ describe("forgeRemoteAuthHook", () => {
     expect(response.json()).toMatchObject({
       fit: { sub: "user-1" },
       forwardedTokens: {
-        system: { kind: "system", token: "system-token" },
-        user: { kind: "user", token: "user-token" },
+        system: { kind: "system", token: "[REDACTED]" },
+        user: { kind: "user", token: "[REDACTED]" },
       },
     });
     await app.close();
@@ -140,7 +141,13 @@ describe("forgeRemoteAuthHook", () => {
         userTokenHeader: "x-user",
       }),
     );
-    app.get("/protected", (request) => request.forgeRemoteContext);
+    app.get("/protected", (request) => {
+      const tokens = request.forgeRemoteContext?.forwardedTokens;
+      return {
+        systemMatches: tokens?.system?.token === "system-token",
+        userMatches: tokens?.user?.token === "user-token",
+      };
+    });
 
     const response = await app.inject({
       method: "GET",
@@ -152,12 +159,7 @@ describe("forgeRemoteAuthHook", () => {
       },
     });
 
-    expect(response.json()).toMatchObject({
-      forwardedTokens: {
-        system: { kind: "system", token: "system-token" },
-        user: { kind: "user", token: "user-token" },
-      },
-    });
+    expect(response.json()).toEqual({ systemMatches: true, userMatches: true });
     await app.close();
   });
 
@@ -177,10 +179,9 @@ describe("forgeRemoteAuthHook", () => {
       reply as never,
     );
 
-    expect(request).toMatchObject({
-      forgeRemoteContext: {
-        forwardedTokens: { system: { kind: "system", token: "system-token" } },
-      },
-    });
+    expect(
+      (request as { forgeRemoteContext?: ForgeRemoteContext })
+        .forgeRemoteContext?.forwardedTokens?.system?.token,
+    ).toBe("system-token");
   });
 });

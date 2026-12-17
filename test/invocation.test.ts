@@ -127,10 +127,9 @@ describe("validateRemoteInvocationContract", () => {
     const result = validateRemoteInvocationContract(context, contract);
 
     expect(result.isOk()).toBe(true);
-    expect(result._unsafeUnwrap().forwardedTokens.system).toEqual({
-      kind: "system",
-      token: "system-token-value",
-    });
+    const { system } = result._unsafeUnwrap().forwardedTokens;
+    expect(system?.kind).toBe("system");
+    expect(system?.token).toBe("system-token-value");
   });
 
   it("rejects a context missing a required forwarded user token", () => {
@@ -171,10 +170,9 @@ describe("validateRemoteInvocationContract", () => {
     const result = validateRemoteInvocationContract(context, contract);
 
     expect(result.isOk()).toBe(true);
-    expect(result._unsafeUnwrap().forwardedTokens).toEqual({
-      system: { kind: "system", token: "system-token-value" },
-      user: { kind: "user", token: "user-token-value" },
-    });
+    const { system, user } = result._unsafeUnwrap().forwardedTokens;
+    expect(system?.token).toBe("system-token-value");
+    expect(user?.token).toBe("user-token-value");
   });
 
   it("ignores acknowledgement metadata when checking forwarded-token requirements", () => {

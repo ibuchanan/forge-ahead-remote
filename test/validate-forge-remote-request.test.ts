@@ -245,10 +245,9 @@ describe("validateForgeRemoteRequest", () => {
     });
 
     expect(result.isOk()).toBe(true);
-    expect(result._unsafeUnwrap().forwardedTokens).toEqual({
-      system: { kind: "system", token: "system-token-value" },
-      user: { kind: "user", token: "user-token-value" },
-    });
+    const tokens = result._unsafeUnwrap().forwardedTokens;
+    expect(tokens?.system?.token).toBe("system-token-value");
+    expect(tokens?.user?.token).toBe("user-token-value");
   });
 
   it("verifies using an injected static jwksUrl when no jwks store is supplied", async () => {

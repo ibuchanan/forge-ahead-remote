@@ -67,6 +67,20 @@
 | `JwtPayload`                        | Permissive JWT payload object.                                     |
 | `JwtToken`                          | Parsed JWT header, payload, and signature.                         |
 
+## Reading forwarded OAuth tokens
+
+Read `context.forwardedTokens?.system?.token` or
+`context.forwardedTokens?.user?.token` directly when building an outbound
+Authorization header. Never log the extracted value or the header.
+
+For token objects built by this package, `JSON.stringify` and Node's default
+inspection show `[REDACTED]` instead of the raw token. The `token` property
+is read-only and non-enumerable: spreading an individual token object or
+copying it with `Object.assign` no longer copies the value. Migrate those
+call sites to direct access at the point of use; existing direct reads still
+work. For logging, prefer the safe records from `@forge-ahead/remote/logging`
+rather than logging the entire context.
+
 ## Verification Options
 
 | Option                 | Type                               | Default                             | Description                                            |
