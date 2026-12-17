@@ -79,6 +79,8 @@
 | `deriveAudience` | `(payload) => string \| undefined` | `undefined`                                              | Look up app ID in trusted configuration. |
 | `maxTokenAge`    | `number`                           | `25`                                                     | Maximum age in seconds from `iat`.       |
 
+Remote verification [shares key stores by URL](../explanation/fit-jwt-verification.md#how-forges-public-key-is-selected) when `jwks` is omitted.
+
 Request-boundary validators require a trusted app ID from `audience` or, if
 omitted, `deriveAudience`. Both JWT `aud` and verified `app.id` must match that
 ID. No trusted configuration match means 401, not a token-derived fallback. See

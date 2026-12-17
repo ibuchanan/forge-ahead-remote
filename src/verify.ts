@@ -46,8 +46,20 @@ export interface VerifyJwtOptions {
   maxTokenAge?: number;
 }
 
+const keyStoresByUrl = new Map<string, jose.JWTVerifyGetKey>();
+
 function resolveKeyStore(options: VerifyJwtOptions): jose.JWTVerifyGetKey {
-  return options.jwks ?? createJwksKeyStore({ jwksUrl: options.jwksUrl });
+  if (options.jwks !== undefined) {
+    return options.jwks;
+  }
+
+  const jwksUrl = new URL(options.jwksUrl ?? ATLASSIAN_FORGE_JWKS_URL).href;
+  let keyStore = keyStoresByUrl.get(jwksUrl);
+  if (keyStore === undefined) {
+    keyStore = createJwksKeyStore({ jwksUrl });
+    keyStoresByUrl.set(jwksUrl, keyStore);
+  }
+  return keyStore;
 }
 
 export async function verifyJwt(

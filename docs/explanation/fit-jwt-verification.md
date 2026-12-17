@@ -73,6 +73,19 @@ The FIT header's `kid` value is the key identifier:
 it tells the resolver which published public key to try.
 The request validators require a non-empty `kid`.
 
+The standalone validators and the Express and Fastify adapters share a remote
+key store per resolved JWKS URL (including the default) within the loaded
+package instance. A caller-supplied `jwks` resolver takes precedence and controls
+its own caching. Calling `createJwksKeyStore()` directly still creates a fresh
+resolver. Use trusted configuration for `jwksUrl`, not request input.
+
+The shared resolver uses `jose` defaults: a fetched key set stays fresh for
+10 minutes. A verification after that window refreshes it. During rotation,
+a `kid` missing from the cached set triggers a refresh only after the
+30-second cooldown since the last successful fetch. A token signed with a new
+key can therefore be rejected during cooldown; publishing the new public key
+before using it to sign tokens gives resolvers time to pick it up.
+
 Selecting a key is not the same as trusting the token.
 After selecting the matching RSA public key,
 the package verifies the FIT signature with RSA-SHA256.
