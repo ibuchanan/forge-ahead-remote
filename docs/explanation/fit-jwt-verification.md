@@ -149,13 +149,10 @@ the FIT,
 its claims,
 or key material.
 
-A `502` means the remote could not complete verification.
-For example,
-because it could not reach the configured JWKS.
-This is different from an untrusted FIT:
-the request has not been authenticated,
-but the immediate problem is the remote's ability
-to obtain the verification key.
+A `502` means JWKS retrieval failed, for example because the remote could not
+reach the configured URL or received an invalid key set. A `500` instead means
+verification failed unexpectedly, for example because the replay callback
+threw. Both fail closed without exposing the underlying error to clients.
 
 For operational diagnosis,
 see [Debug Forge Invocation Token validation](../how-to-guides/debug-forge-invocation-token-validation.md).

@@ -104,7 +104,7 @@ describe("forgeRemoteAuthHook", () => {
     await app.close();
   });
 
-  it("maps a JWKS infrastructure failure to the core failure response", async () => {
+  it("maps an unexpected verifier error to the core 500 response", async () => {
     const { token } = await createSignedToken();
     const app = fastify();
     app.addHook(
@@ -124,8 +124,8 @@ describe("forgeRemoteAuthHook", () => {
       headers: { authorization: `Bearer ${token}` },
     });
 
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toMatchObject({ status: 502 });
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toMatchObject({ status: 500 });
     await app.close();
   });
 

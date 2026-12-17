@@ -117,8 +117,8 @@ describe("validateForgeRemoteRequest", () => {
     });
 
     expectProblem(result, {
-      status: 502,
-      detail: "Forge Invocation Token verification could not complete",
+      status: 500,
+      detail: "Forge Invocation Token verification failed unexpectedly",
     });
   });
 
@@ -290,26 +290,32 @@ describe("validateForgeRemoteRequest", () => {
     });
   });
 
-  it("returns a 502 Problem Details result when verification cannot complete", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { sub: "user-1" },
-      { audience: TEST_APP_ID },
-    );
-    const unreachableJwks = async () => {
-      throw new Error("network unreachable");
-    };
+  it.each([
+    ["network failure", () => Promise.reject(new TypeError("fetch failed"))],
+    ["upstream HTTP error", () => new Response(null, { status: 503 })],
+    ["unreadable JWKS JSON", () => new Response("not JSON")],
+    ["malformed JWKS object", () => Response.json({})],
+  ] as const)(
+    "returns 502 for %s during JWKS retrieval",
+    async (_, fetchJwks) => {
+      const keyPair = await generateTestKeyPair("test-kid");
+      const token = await signTestJwt(
+        keyPair,
+        { sub: "user-1" },
+        { audience: TEST_APP_ID },
+      );
+      vi.stubGlobal("fetch", fetchJwks);
 
-    const result = await validateForgeRemoteRequest({
-      headers: { authorization: `Bearer ${token}` },
-      audience: TEST_APP_ID,
-      jwks: unreachableJwks,
-    });
+      const result = await validateForgeRemoteRequest({
+        headers: { authorization: `Bearer ${token}` },
+        audience: TEST_APP_ID,
+        jwksUrl: "https://failed-fetch.example.test/jwks.json",
+      });
 
-    expectProblem(result, {
-      status: 502,
-      detail: "Forge Invocation Token verification could not complete",
-    });
-  });
+      expectProblem(result, {
+        status: 502,
+        detail: "Forge Invocation Token verification could not complete",
+      });
+    },
+  );
 });

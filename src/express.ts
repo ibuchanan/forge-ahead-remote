@@ -73,8 +73,8 @@ class ForgeRemoteUser implements User {
  * Express middleware that validates a Forge Invocation Token and attaches the
  * resulting {@link ForgeRemoteContext} to the request as `forgeRemoteContext`.
  *
- * Authentication failures are returned with 401; JWKS/network infrastructure
- * failures are returned with 502.
+ * Token rejections return 401, JWKS retrieval failures return 502, and
+ * unexpected verification failures return 500.
  */
 export function forgeRemoteAuthMiddleware(
   options: ForgeRemoteAuthMiddlewareOptions = {},

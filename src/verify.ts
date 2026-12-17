@@ -7,7 +7,8 @@ import {
   missingOrMalformedAuthorization,
   unsupportedForgeInvocationTokenAlgorithm,
   verificationFailureFromError,
-  verificationInfrastructureFailure,
+  JwksRetrievalError,
+  unexpectedVerificationFailure,
 } from "./auth-failure";
 import {
   buildForgeRemoteContext,
@@ -47,7 +48,31 @@ function parseJwksUrl(options: CreateJwksKeyStoreOptions): URL {
 export function createJwksKeyStore(
   options: CreateJwksKeyStoreOptions = {},
 ): jose.JWTVerifyGetKey {
-  return jose.createRemoteJWKSet(parseJwksUrl(options));
+  const resolveKey = jose.createRemoteJWKSet(parseJwksUrl(options), {
+    [jose.customFetch]: async (...args) => {
+      try {
+        return await fetch(...args);
+      } catch (cause) {
+        throw new JwksRetrievalError("JWKS fetch failed", { cause });
+      }
+    },
+  });
+  return async (...args) => {
+    try {
+      return await resolveKey(...args);
+    } catch (cause) {
+      // The remote JOSE resolver uses the base class for non-200 or non-JSON responses.
+      if (
+        cause instanceof jose.errors.JOSEError &&
+        cause.constructor === jose.errors.JOSEError
+      ) {
+        throw new JwksRetrievalError("JWKS response could not be read", {
+          cause,
+        });
+      }
+      throw cause;
+    }
+  };
 }
 
 export interface VerifyJwtOptions extends CreateJwksKeyStoreOptions {
@@ -71,7 +96,7 @@ function resolveKeyStore(options: KeyStoreOptions): jose.JWTVerifyGetKey {
   const jwksUrl = parseJwksUrl(options);
   let keyStore = keyStoresByUrl.get(jwksUrl.href);
   if (keyStore === undefined) {
-    keyStore = jose.createRemoteJWKSet(jwksUrl);
+    keyStore = createJwksKeyStore({ ...options, jwksUrl });
     keyStoresByUrl.set(jwksUrl.href, keyStore);
   }
   return keyStore;
@@ -277,7 +302,7 @@ async function verifyForgeInvocationTokenFromAuthorization(
           return forbiddenForgeInvocationTokenClaims();
         }
       } catch {
-        return verificationInfrastructureFailure();
+        return unexpectedVerificationFailure();
       }
     }
     return ok({

@@ -250,28 +250,57 @@ describe("validateAuthHeader", () => {
     });
   });
 
-  it("returns a 502 Problem Details result when verification cannot complete", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { sub: "user-1" },
-      { audience: TEST_APP_ID },
-    );
-    const unreachableJwks = async () => {
-      throw new Error("network unreachable");
-    };
+  it.each([
+    [
+      new Error("network unreachable"),
+      500,
+      "Forge Invocation Token verification failed unexpectedly",
+    ],
+    [
+      new TypeError("resolver bug"),
+      500,
+      "Forge Invocation Token verification failed unexpectedly",
+    ],
+    [
+      new jose.errors.JOSEError("unexpected JOSE error"),
+      500,
+      "Forge Invocation Token verification failed unexpectedly",
+    ],
+    [
+      new jose.errors.JWKSTimeout(),
+      502,
+      "Forge Invocation Token verification could not complete",
+    ],
+    [
+      new jose.errors.JWKSInvalid(),
+      502,
+      "Forge Invocation Token verification could not complete",
+    ],
+    [
+      new jose.errors.JWKSNoMatchingKey(),
+      401,
+      "Forge Invocation Token signing key is unknown",
+    ],
+  ] as const)(
+    "classifies resolver error %s as %i",
+    async (error, status, detail) => {
+      const keyPair = await generateTestKeyPair("test-kid");
+      const token = await signTestJwt(
+        keyPair,
+        { sub: "user-1" },
+        { audience: TEST_APP_ID },
+      );
+      const result = await validateAuthHeader({
+        authorization: `Bearer ${token}`,
+        audience: TEST_APP_ID,
+        jwks: async () => {
+          throw error;
+        },
+      });
 
-    const result = await validateAuthHeader({
-      authorization: `Bearer ${token}`,
-      audience: TEST_APP_ID,
-      jwks: unreachableJwks,
-    });
-
-    expectProblem(result, {
-      status: 502,
-      detail: "Forge Invocation Token verification could not complete",
-    });
-  });
+      expectProblem(result, { status, detail });
+    },
+  );
 
   // Required by Forge Remote essentials, "Verifying remote requests".
   it.each([undefined, { id: OTHER_TEST_APP_ID }, { id: 123 }])(

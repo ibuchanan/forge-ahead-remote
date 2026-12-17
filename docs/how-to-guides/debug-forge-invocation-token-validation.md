@@ -121,6 +121,7 @@ sinks, retention, and sampling remain application-owned.
 | `401` — `Forge Invocation Token signature is invalid`                  | Check for token alteration, the wrong JWKS environment, or a non-Forge caller.                                                 | Proxy, environment configuration, or caller |
 | `401` — `Forge Invocation Token has expired`                           | Check remote clock synchronization and request delay. Obtain a new Forge invocation rather than reusing the token.             | Remote runtime or caller                    |
 | `401` — `Forge Invocation Token claims are not permitted`              | Check `audience` or `deriveAudience` against the Forge app ID and confirm the token issuer is `forge/invocation-token`.        | Remote configuration                        |
+| `500` — `Forge Invocation Token verification failed unexpectedly`      | Check application-owned logs for verifier, custom resolver, or replay callback errors.                                         | Remote application                          |
 | `502` — `Forge Invocation Token verification could not complete`       | Check DNS, TLS, egress, and reachability for the configured JWKS URL.                                                          | Remote infrastructure                       |
 
 ## Isolate the verification boundary
@@ -147,7 +148,10 @@ a different RSA key,
 an expired `exp`,
 or a forbidden issuer/audience
 should return the corresponding safe `401` diagnostic.
-A resolver that cannot fetch or return a key should produce `502`.
+The built-in JWKS resolver returns `502` through the validator when retrieval
+fails. An unknown key is a `401`, and an unexpected error from a custom resolver
+or the replay callback is a `500`. For a `500`, check application-owned logs
+for those callbacks without logging FITs or forwarded tokens.
 
 If that minimal reproduction does not follow the table,
 retain only redacted configuration

@@ -152,10 +152,10 @@ verification and the configured app, environment, and installation checks.
 Atomically check and record the `jti` in a store shared by all instances serving
 that app, retaining it until `expiresAt`. Return `true` for first use or `false`
 for reuse, synchronously or asynchronously. Reuse returns the existing 401
-claims-not-permitted response. A throw or rejected promise fails closed with the
-existing 502 verification failure response; callback errors are not sent to
-clients. If the callback is omitted, no replay check is performed. The library
-owns no replay storage, and the low-level JWT helpers do not call the hook.
+claims-not-permitted response. A throw or rejected promise fails closed with a
+500 response; callback errors are not sent to clients. If the callback is
+omitted, no replay check is performed. The library owns no replay storage,
+and the low-level JWT helpers do not call the hook.
 
 ### Isolated Cloud JWKS
 
@@ -214,18 +214,24 @@ use the resolver or URL explicitly given to them.
 
 ## Authentication Failures
 
-| Condition                                 | Status |
-| ----------------------------------------- | ------ |
-| Missing or malformed Authorization header | `401`  |
-| Malformed Forge Invocation Token          | `401`  |
-| Unsupported FIT signing algorithm         | `401`  |
-| Missing FIT key ID                        | `401`  |
-| Unknown FIT signing key                   | `401`  |
-| Invalid FIT signature                     | `401`  |
-| Expired FIT                               | `401`  |
-| Forbidden FIT claims                      | `401`  |
-| Missing expected audience                 | `401`  |
-| Verification infrastructure failure       | `502`  |
+| Condition                                                      | Status |
+| -------------------------------------------------------------- | ------ |
+| Missing or malformed Authorization header                      | `401`  |
+| Malformed Forge Invocation Token                               | `401`  |
+| Unsupported FIT signing algorithm                              | `401`  |
+| Missing FIT key ID                                             | `401`  |
+| Unknown FIT signing key                                        | `401`  |
+| Invalid FIT signature                                          | `401`  |
+| Expired FIT                                                    | `401`  |
+| Forbidden FIT claims                                           | `401`  |
+| Missing expected audience                                      | `401`  |
+| Unexpected verification or replay callback failure             | `500`  |
+| JWKS retrieval failure (network, timeout, or invalid response) | `502`  |
+
+For an injected `jwks` resolver, use JOSE's `JWKSTimeout` or `JWKSInvalid`
+when applicable. Untyped resolver failures return `500`, not `502`; the
+built-in `createJwksKeyStore` identifies network and HTTP response failures
+at the fetch boundary. Use application-owned logging to diagnose `500`s.
 
 ## Invocation Exports
 

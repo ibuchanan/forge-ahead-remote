@@ -17,7 +17,10 @@ type RemoteAuthenticationFailureReason =
   | "malformed-forge-invocation-token"
   | "missing-expected-audience"
   | "forge-invocation-token-rejected"
-  | "verification-infrastructure-failure";
+  | "verification-infrastructure-failure"
+  | "unexpected-verification-failure";
+
+export class JwksRetrievalError extends Error {}
 
 const AUTH_REJECTION_ERROR_TYPES: readonly (new (...args: never[]) => Error)[] =
   [
@@ -41,8 +44,17 @@ function isAuthRejection(error: unknown): boolean {
   );
 }
 
-function toProblemStatus(reason: RemoteAuthenticationFailureReason): 401 | 502 {
-  return reason === "verification-infrastructure-failure" ? 502 : 401;
+function toProblemStatus(
+  reason: RemoteAuthenticationFailureReason,
+): 401 | 500 | 502 {
+  switch (reason) {
+    case "verification-infrastructure-failure":
+      return 502;
+    case "unexpected-verification-failure":
+      return 500;
+    default:
+      return 401;
+  }
 }
 
 function toProblemMessage(reason: RemoteAuthenticationFailureReason): string {
@@ -69,6 +81,8 @@ function toProblemMessage(reason: RemoteAuthenticationFailureReason): string {
       return "Forge Invocation Token verification failed";
     case "verification-infrastructure-failure":
       return "Forge Invocation Token verification could not complete";
+    case "unexpected-verification-failure":
+      return "Forge Invocation Token verification failed unexpectedly";
   }
 }
 
@@ -118,26 +132,17 @@ export function forbiddenForgeInvocationTokenClaims(): Result<
   return remoteAuthenticationFailure("forbidden-forge-invocation-token-claims");
 }
 
-export function verificationInfrastructureFailure(): Result<
-  never,
-  ProblemDetails
-> {
-  return remoteAuthenticationFailure("verification-infrastructure-failure");
+export function unexpectedVerificationFailure(): Result<never, ProblemDetails> {
+  return remoteAuthenticationFailure("unexpected-verification-failure");
 }
 
 export function verificationFailureFromError(
   error: unknown,
 ): Result<never, ProblemDetails> {
   if (
-    (typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === "ERR_JWT_EXPIRED") ||
-    (typeof error === "object" &&
-      error !== null &&
-      "claim" in error &&
-      error.claim === "exp") ||
-    error instanceof jose.errors.JWTExpired
+    error instanceof jose.errors.JWTExpired ||
+    (error instanceof jose.errors.JWTClaimValidationFailed &&
+      error.claim === "exp")
   ) {
     return remoteAuthenticationFailure("expired-forge-invocation-token");
   }
@@ -152,9 +157,15 @@ export function verificationFailureFromError(
   if (error instanceof jose.errors.JWKSNoMatchingKey) {
     return remoteAuthenticationFailure("unknown-forge-invocation-token-key");
   }
-  return remoteAuthenticationFailure(
-    isAuthRejection(error)
-      ? "forge-invocation-token-rejected"
-      : "verification-infrastructure-failure",
-  );
+  if (isAuthRejection(error)) {
+    return remoteAuthenticationFailure("forge-invocation-token-rejected");
+  }
+  if (
+    error instanceof JwksRetrievalError ||
+    error instanceof jose.errors.JWKSTimeout ||
+    error instanceof jose.errors.JWKSInvalid
+  ) {
+    return remoteAuthenticationFailure("verification-infrastructure-failure");
+  }
+  return unexpectedVerificationFailure();
 }
