@@ -12,7 +12,8 @@ import {
   tamperSignature,
 } from "./jwt-test-helpers";
 
-const audience = "ari:cloud:ecosystem::app/123";
+const audience =
+  "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739";
 const principal = "655362:312d3308-8954-42b0-aa38-771a10c88656";
 
 function makeRequest(

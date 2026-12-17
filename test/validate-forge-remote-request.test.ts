@@ -4,7 +4,11 @@ import {
   toHttpAuthFailureResponse,
   validateForgeRemoteRequest,
 } from "../src/index";
-import { generateTestKeyPair, signTestJwt } from "./jwt-test-helpers";
+import {
+  TEST_APP_ID,
+  generateTestKeyPair,
+  signTestJwt,
+} from "./jwt-test-helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -31,17 +35,22 @@ describe("toHttpAuthFailureResponse", () => {
 });
 
 describe("validateForgeRemoteRequest", () => {
+  it("rejects malformed explicit configuration before reading the request", async () => {
+    await expect(
+      validateForgeRemoteRequest({ headers: {}, audience: "" }),
+    ).rejects.toThrow(/app ID/);
+  });
   it("returns a ForgeRemoteContext for a valid request with no forwarded tokens", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1", app: { id: "app-1" } },
-      { audience: "app-1", issuer: "forge/invocation-token" },
+      { sub: "user-1", app: { id: TEST_APP_ID } },
+      { audience: TEST_APP_ID, issuer: "forge/invocation-token" },
     );
 
     const result = await validateForgeRemoteRequest({
       headers: { authorization: `Bearer ${token}` },
-      audience: "app-1",
+      audience: TEST_APP_ID,
       jwks: keyPair.jwks,
     });
 
@@ -49,7 +58,7 @@ describe("validateForgeRemoteRequest", () => {
     const context = result._unsafeUnwrap();
     expect(context.fit.sub).toBe("user-1");
     expect(context.verification).toEqual({
-      audience: "app-1",
+      audience: TEST_APP_ID,
       issuer: "forge/invocation-token",
     });
     expect(context.forwardedTokens).toBeUndefined();
@@ -59,8 +68,8 @@ describe("validateForgeRemoteRequest", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1", app: { id: "app-1" } },
-      { audience: "app-1", issuer: "forge/invocation-token" },
+      { sub: "user-1", app: { id: TEST_APP_ID } },
+      { audience: TEST_APP_ID, issuer: "forge/invocation-token" },
     );
 
     const result = await validateForgeRemoteRequest({
@@ -69,7 +78,7 @@ describe("validateForgeRemoteRequest", () => {
         appSystemToken: "system-token-value",
         appUserToken: "user-token-value",
       },
-      audience: "app-1",
+      audience: TEST_APP_ID,
       jwks: keyPair.jwks,
     });
 
@@ -84,8 +93,8 @@ describe("validateForgeRemoteRequest", () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
-      { sub: "user-1", app: { id: "app-1" } },
-      { audience: "app-1", issuer: "forge/invocation-token" },
+      { sub: "user-1", app: { id: TEST_APP_ID } },
+      { audience: TEST_APP_ID, issuer: "forge/invocation-token" },
     );
     vi.stubGlobal(
       "fetch",
@@ -100,7 +109,7 @@ describe("validateForgeRemoteRequest", () => {
 
     const result = await validateForgeRemoteRequest({
       headers: { authorization: `Bearer ${token}` },
-      audience: "app-1",
+      audience: TEST_APP_ID,
       jwksUrl: "https://example.test/.well-known/jwks.json",
     });
 
@@ -111,7 +120,7 @@ describe("validateForgeRemoteRequest", () => {
   it("returns a 401 Problem Details result through the same path as validateAuthHeader", async () => {
     const result = await validateForgeRemoteRequest({
       headers: {},
-      audience: "app-1",
+      audience: TEST_APP_ID,
     });
 
     expectProblem(result, {
@@ -125,7 +134,7 @@ describe("validateForgeRemoteRequest", () => {
     const token = await signTestJwt(
       keyPair,
       { sub: "user-1" },
-      { audience: "app-1" },
+      { audience: TEST_APP_ID },
     );
     const unreachableJwks = async () => {
       throw new Error("network unreachable");
@@ -133,7 +142,7 @@ describe("validateForgeRemoteRequest", () => {
 
     const result = await validateForgeRemoteRequest({
       headers: { authorization: `Bearer ${token}` },
-      audience: "app-1",
+      audience: TEST_APP_ID,
       jwks: unreachableJwks,
     });
 

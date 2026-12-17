@@ -1,5 +1,7 @@
 # Default Issuer Only at Request Boundary
 
+Superseded by [ADR 0054](0054-validate-forge-remote-trust-configuration.md).
+
 `validateAuthHeader()` and `validateForgeRemoteRequest()` will default issuer to
 `forge/invocation-token` because they are Forge Remote request-boundary
 validators. Low-level `verifyJwt()` and `verifyAndParseJwt()` will only enforce

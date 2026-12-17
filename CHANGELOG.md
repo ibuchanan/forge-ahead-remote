@@ -1,3 +1,10 @@
+## Unreleased
+
+- **Breaking:** FIT verification always checks the `forge/invocation-token`
+  issuer; remove the `issuer` option. Configure audiences as full Forge app IDs
+  (`ari:cloud:ecosystem::app/<uuid>`). Use HTTPS for remote JWKS URLs; opt in
+  explicitly with `allowInsecureJwksUrl: true` only for non-production HTTP.
+
 ## What's Changed in 0.4.0
 
 - NONE Remove completed implementation specs

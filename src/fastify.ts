@@ -3,6 +3,7 @@ import type { ForgeRemoteContext } from "./context";
 import {
   type ForgeRemoteRequestHeaders,
   toHttpAuthFailureResponse,
+  validateAuthConfiguration,
   type ValidateAuthHeaderOptions,
   validateForgeRemoteRequest,
 } from "./verify";
@@ -38,6 +39,7 @@ function readHeader(
 export function forgeRemoteAuthHook(
   options: ForgeRemoteAuthHookOptions = {},
 ): onRequestAsyncHookHandler {
+  validateAuthConfiguration(options);
   const systemTokenHeader =
     options.systemTokenHeader ?? DEFAULT_SYSTEM_TOKEN_HEADER;
   const userTokenHeader = options.userTokenHeader ?? DEFAULT_USER_TOKEN_HEADER;

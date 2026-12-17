@@ -7,8 +7,17 @@ import { forgeRemoteAuthHook } from "../src/fastify";
 import { validateAuthHeader, validateForgeRemoteRequest } from "../src/index";
 import { generateTestKeyPair, signTestJwt } from "./jwt-test-helpers";
 
+it.each([forgeRemoteAuthMiddleware, forgeRemoteAuthHook])(
+  "rejects malformed configuration at adapter setup (%s)",
+  (setup) => {
+    expect(() => setup({ jwksUrl: "http://localhost/jwks" })).toThrow(/HTTPS/);
+    expect(() => setup({ audience: "not-an-app-id" })).toThrow(/app ID/);
+  },
+);
+
 it("shares one JWKS fetch per location across validators and adapters", async () => {
-  const audience = "ari:cloud:ecosystem::app/123";
+  const audience =
+    "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739";
   const keyPair = await generateTestKeyPair("cache-test-key");
   const token = await signTestJwt(
     keyPair,
@@ -33,20 +42,21 @@ it("shares one JWKS fetch per location across validators and adapters", async ()
     }
     const origin = `http://127.0.0.1:${address.port}`;
     const jwksUrl = `${origin}/jwks`;
+    const options = { audience, jwksUrl, allowInsecureJwksUrl: true };
     app.get(
       "/protected",
-      forgeRemoteAuthMiddleware({ audience, jwksUrl }),
+      forgeRemoteAuthMiddleware(options),
       (_request, response) => {
         response.sendStatus(204);
       },
     );
-    fastifyApp.addHook("onRequest", forgeRemoteAuthHook({ audience, jwksUrl }));
+    fastifyApp.addHook("onRequest", forgeRemoteAuthHook(options));
     fastifyApp.get("/protected", (_request, reply) => reply.code(204).send());
 
-    const auth = await validateAuthHeader({ audience, ...headers, jwksUrl });
+    const auth = await validateAuthHeader({ ...options, ...headers });
     expect(auth.isOk()).toBe(true);
     const request = await validateForgeRemoteRequest({
-      audience,
+      ...options,
       headers,
       jwksUrl: new URL(jwksUrl),
     });
@@ -58,6 +68,10 @@ it("shares one JWKS fetch per location across validators and adapters", async ()
       headers,
     });
     expect(fastifyResponse.statusCode).toBe(204);
+    expect(fetches).toEqual(["/jwks"]);
+    await expect(
+      validateAuthHeader({ audience, ...headers, jwksUrl }),
+    ).rejects.toThrow(/HTTPS/);
     expect(fetches).toEqual(["/jwks"]);
 
     const otherUrl = `${origin}/other-jwks`;
@@ -71,7 +85,7 @@ it("shares one JWKS fetch per location across validators and adapters", async ()
     expect(fetches).toEqual(["/jwks"]);
 
     const other = await validateAuthHeader({
-      audience,
+      ...options,
       ...headers,
       jwksUrl: otherUrl,
     });

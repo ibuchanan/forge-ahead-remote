@@ -111,17 +111,17 @@ sinks, retention, and sampling remain application-owned.
 
 ## Diagnose the reported failure
 
-| Status and detail                                                      | Check                                                                                                                                | Likely owner                                |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| `401` — `Missing or malformed Authorization header`                    | Confirm the route is a Forge Remote invocation and receives `Authorization: Bearer <FIT>`.                                           | Route or Forge invocation configuration     |
-| `401` — `Forge Invocation Token is not a well-formed JWT`              | Check header forwarding or request mutation. A FIT must have three compact-JWT segments.                                             | Proxy or caller                             |
-| `401` — `Forge Invocation Token uses an unsupported signing algorithm` | Confirm the caller sends a Forge `RS256` FIT. Do not broaden the library allowlist.                                                  | Caller or Forge integration                 |
-| `401` — `Forge Invocation Token is missing a key ID`                   | Confirm the token is a Forge-issued FIT; key rotation requires a `kid`.                                                              | Caller or Forge integration                 |
-| `401` — `Forge Invocation Token signing key is unknown`                | Check that the configured JWKS URL is Forge's JWKS and that the remote can refresh it. Retry only with a newly issued request.       | Forge integration or JWKS configuration     |
-| `401` — `Forge Invocation Token signature is invalid`                  | Check for token alteration, the wrong JWKS environment, or a non-Forge caller.                                                       | Proxy, environment configuration, or caller |
-| `401` — `Forge Invocation Token has expired`                           | Check remote clock synchronization and request delay. Obtain a new Forge invocation rather than reusing the token.                   | Remote runtime or caller                    |
-| `401` — `Forge Invocation Token claims are not permitted`              | Compare configured issuer and audience with the Forge invocation. Check explicit `audience`, `issuer`, and `deriveAudience` options. | Remote configuration                        |
-| `502` — `Forge Invocation Token verification could not complete`       | Check DNS, TLS, egress, and reachability for the configured JWKS URL.                                                                | Remote infrastructure                       |
+| Status and detail                                                      | Check                                                                                                                          | Likely owner                                |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `401` — `Missing or malformed Authorization header`                    | Confirm the route is a Forge Remote invocation and receives `Authorization: Bearer <FIT>`.                                     | Route or Forge invocation configuration     |
+| `401` — `Forge Invocation Token is not a well-formed JWT`              | Check header forwarding or request mutation. A FIT must have three compact-JWT segments.                                       | Proxy or caller                             |
+| `401` — `Forge Invocation Token uses an unsupported signing algorithm` | Confirm the caller sends a Forge `RS256` FIT. Do not broaden the library allowlist.                                            | Caller or Forge integration                 |
+| `401` — `Forge Invocation Token is missing a key ID`                   | Confirm the token is a Forge-issued FIT; key rotation requires a `kid`.                                                        | Caller or Forge integration                 |
+| `401` — `Forge Invocation Token signing key is unknown`                | Check that the configured JWKS URL is Forge's JWKS and that the remote can refresh it. Retry only with a newly issued request. | Forge integration or JWKS configuration     |
+| `401` — `Forge Invocation Token signature is invalid`                  | Check for token alteration, the wrong JWKS environment, or a non-Forge caller.                                                 | Proxy, environment configuration, or caller |
+| `401` — `Forge Invocation Token has expired`                           | Check remote clock synchronization and request delay. Obtain a new Forge invocation rather than reusing the token.             | Remote runtime or caller                    |
+| `401` — `Forge Invocation Token claims are not permitted`              | Check `audience` or `deriveAudience` against the Forge app ID and confirm the token issuer is `forge/invocation-token`.        | Remote configuration                        |
+| `502` — `Forge Invocation Token verification could not complete`       | Check DNS, TLS, egress, and reachability for the configured JWKS URL.                                                          | Remote infrastructure                       |
 
 ## Isolate the verification boundary
 
@@ -134,8 +134,7 @@ and a test JWKS resolver.
 ```ts
 const result = await validateAuthHeader({
   authorization: `Bearer ${testFit}`,
-  audience: "ari:cloud:ecosystem::app/your-app-id",
-  issuer: "forge/invocation-token",
+  audience: configuredForgeAppId, // ari:cloud:ecosystem::app/<uuid>
   jwks: testJwks,
 });
 ```

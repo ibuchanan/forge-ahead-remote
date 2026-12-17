@@ -15,12 +15,15 @@ describe("selectExpectedForgeInvocationClaims", () => {
   it("prefers an explicit audience over derived audience and decoded FIT app.id", () => {
     expectSelectedClaims(
       {
-        audience: "explicit-audience",
-        deriveAudience: () => "derived-audience",
+        audience:
+          "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739",
+        deriveAudience: () =>
+          "ari:cloud:ecosystem::app/9fb06b57-3a4b-421f-9a7a-7ac4fc2c54bb",
         unverifiedPayload: { app: { id: "app-id-audience" } },
       },
       {
-        audience: "explicit-audience",
+        audience:
+          "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739",
         issuer: "forge/invocation-token",
       },
     );
@@ -29,11 +32,13 @@ describe("selectExpectedForgeInvocationClaims", () => {
   it("prefers a derived audience over decoded FIT app.id", () => {
     expectSelectedClaims(
       {
-        deriveAudience: () => "derived-audience",
+        deriveAudience: () =>
+          "ari:cloud:ecosystem::app/9fb06b57-3a4b-421f-9a7a-7ac4fc2c54bb",
         unverifiedPayload: { app: { id: "app-id-audience" } },
       },
       {
-        audience: "derived-audience",
+        audience:
+          "ari:cloud:ecosystem::app/9fb06b57-3a4b-421f-9a7a-7ac4fc2c54bb",
         issuer: "forge/invocation-token",
       },
     );
@@ -47,31 +52,18 @@ describe("selectExpectedForgeInvocationClaims", () => {
       {
         deriveAudience: (payload) => {
           receivedPayload = payload;
-          return "derived-audience";
+          return "ari:cloud:ecosystem::app/9fb06b57-3a4b-421f-9a7a-7ac4fc2c54bb";
         },
         unverifiedPayload,
       },
       {
-        audience: "derived-audience",
+        audience:
+          "ari:cloud:ecosystem::app/9fb06b57-3a4b-421f-9a7a-7ac4fc2c54bb",
         issuer: "forge/invocation-token",
       },
     );
 
     expect(receivedPayload).toBe(unverifiedPayload);
-  });
-
-  it("uses an explicit issuer instead of the Forge issuer default", () => {
-    expectSelectedClaims(
-      {
-        audience: "explicit-audience",
-        issuer: "custom-issuer",
-        unverifiedPayload: {},
-      },
-      {
-        audience: "explicit-audience",
-        issuer: "custom-issuer",
-      },
-    );
   });
 
   it.each([

@@ -8,7 +8,9 @@ import {
 import {
   generateTestKeyPair,
   signTestJwt,
+  OTHER_TEST_APP_ID,
   tamperSignature,
+  TEST_APP_ID,
 } from "./jwt-test-helpers";
 
 describe("ATLASSIAN_FORGE_JWKS_URL", () => {
@@ -20,6 +22,19 @@ describe("ATLASSIAN_FORGE_JWKS_URL", () => {
 });
 
 describe("createJwksKeyStore", () => {
+  it("requires HTTPS unless local HTTP is explicitly enabled", () => {
+    const jwksUrl = new URL("http://localhost/jwks.json");
+    expect(() => createJwksKeyStore({ jwksUrl })).toThrow(/HTTPS/);
+    expect(
+      typeof createJwksKeyStore({ jwksUrl, allowInsecureJwksUrl: true }),
+    ).toBe("function");
+    expect(() =>
+      createJwksKeyStore({
+        jwksUrl: "file:///jwks.json",
+        allowInsecureJwksUrl: true,
+      }),
+    ).toThrow(/HTTPS/);
+  });
   it("returns a callable key getter using the default Atlassian JWKS URL", () => {
     const jwks = createJwksKeyStore();
 
@@ -36,6 +51,20 @@ describe("createJwksKeyStore", () => {
 });
 
 describe("verifyJwt", () => {
+  it.each([
+    "",
+    " ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739",
+    "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739\n",
+    "ari:cloud:ecosystem::installation/70e84df8-f694-4d54-9621-7862fe3af739",
+    "ari:cloud:ecosystem::app/123",
+  ])(
+    "rejects malformed configured audience %j before parsing the token",
+    async (audience) => {
+      await expect(verifyJwt({ token: "", audience })).rejects.toThrow(
+        /app ID/,
+      );
+    },
+  );
   it.each(["exp", "iat", "nbf", "jti"])(
     "rejects a signed token missing %s",
     async (claim) => {
@@ -43,11 +72,11 @@ describe("verifyJwt", () => {
       const token = await signTestJwt(
         keyPair,
         { [claim]: undefined },
-        { audience: "app-1" },
+        { audience: TEST_APP_ID },
       );
 
       await expect(
-        verifyJwt({ token, audience: "app-1", jwks: keyPair.jwks }),
+        verifyJwt({ token, audience: TEST_APP_ID, jwks: keyPair.jwks }),
       ).rejects.toMatchObject({ claim, reason: "missing" });
     },
   );
@@ -57,12 +86,12 @@ describe("verifyJwt", () => {
     const token = await signTestJwt(
       keyPair,
       { sub: "user-1" },
-      { audience: "app-1" },
+      { audience: TEST_APP_ID },
     );
 
     const result = await verifyJwt({
       token,
-      audience: "app-1",
+      audience: TEST_APP_ID,
       jwks: keyPair.jwks,
     });
 
@@ -74,11 +103,11 @@ describe("verifyJwt", () => {
     const token = await signTestJwt(
       keyPair,
       { sub: "user-1" },
-      { audience: "app-1" },
+      { audience: TEST_APP_ID },
     );
 
     await expect(
-      verifyJwt({ token, audience: "app-2", jwks: keyPair.jwks }),
+      verifyJwt({ token, audience: OTHER_TEST_APP_ID, jwks: keyPair.jwks }),
     ).rejects.toThrow();
   });
 
@@ -88,66 +117,50 @@ describe("verifyJwt", () => {
     const token = await signTestJwt(
       signingKeyPair,
       { sub: "user-1" },
-      { audience: "app-1" },
+      { audience: TEST_APP_ID },
     );
 
     await expect(
       verifyJwt({
         token,
-        audience: "app-1",
+        audience: TEST_APP_ID,
         jwks: untrustedStoreKeyPair.jwks,
       }),
     ).rejects.toThrow();
   });
 
-  it("does not enforce issuer when no issuer option is supplied", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { sub: "user-1" },
-      { audience: "app-1", issuer: "unexpected-issuer" },
-    );
-
-    const result = await verifyJwt({
-      token,
-      audience: "app-1",
-      jwks: keyPair.jwks,
-    });
-
-    expect(result.payload.sub).toBe("user-1");
-  });
-
-  it("rejects a mismatched issuer when an issuer option is supplied", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { sub: "user-1" },
-      { audience: "app-1", issuer: "unexpected-issuer" },
-    );
-
-    await expect(
-      verifyJwt({
+  it.each([undefined, "unexpected-issuer"])(
+    "enforces the Forge issuer even with a legacy override (%s)",
+    async (issuer) => {
+      const keyPair = await generateTestKeyPair("test-kid");
+      const token = await signTestJwt(
+        keyPair,
+        { sub: "user-1" },
+        { audience: TEST_APP_ID, issuer },
+      );
+      const options = {
         token,
-        audience: "app-1",
+        audience: TEST_APP_ID,
         jwks: keyPair.jwks,
-        issuer: "forge/invocation-token",
-      }),
-    ).rejects.toThrow();
-  });
+        issuer,
+      };
+      await expect(verifyJwt(options)).rejects.toMatchObject({ claim: "iss" });
+    },
+  );
 
   it("rejects a token with a tampered signature", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
       { sub: "user-1" },
-      { audience: "app-1" },
+      { audience: TEST_APP_ID },
     );
     const tamperedToken = tamperSignature(token);
 
     await expect(
       verifyJwt({
         token: tamperedToken,
-        audience: "app-1",
+        audience: TEST_APP_ID,
         jwks: keyPair.jwks,
       }),
     ).rejects.toThrow();
@@ -158,12 +171,12 @@ describe("verifyJwt", () => {
     const token = await signTestJwt(
       keyPair,
       { sub: "user-1" },
-      { audience: "app-1" },
+      { audience: TEST_APP_ID },
     );
 
     const result = await verifyJwt({
       token,
-      audience: "app-1",
+      audience: TEST_APP_ID,
       jwks: keyPair.jwks,
       jwksUrl: "https://example.test/unused-jwks.json",
     });
@@ -178,17 +191,17 @@ describe("verifyAndParseJwt", () => {
     const token = await signTestJwt(
       keyPair,
       { sub: "user-1" },
-      { audience: "app-1" },
+      { audience: TEST_APP_ID },
     );
 
     const payload = await verifyAndParseJwt({
       token,
-      audience: "app-1",
+      audience: TEST_APP_ID,
       jwks: keyPair.jwks,
     });
 
     expect(payload).toEqual(
-      expect.objectContaining({ sub: "user-1", aud: "app-1" }),
+      expect.objectContaining({ sub: "user-1", aud: TEST_APP_ID }),
     );
   });
 
@@ -197,11 +210,15 @@ describe("verifyAndParseJwt", () => {
     const token = await signTestJwt(
       keyPair,
       { sub: "user-1" },
-      { audience: "app-1" },
+      { audience: TEST_APP_ID },
     );
 
     await expect(
-      verifyAndParseJwt({ token, audience: "app-2", jwks: keyPair.jwks }),
+      verifyAndParseJwt({
+        token,
+        audience: OTHER_TEST_APP_ID,
+        jwks: keyPair.jwks,
+      }),
     ).rejects.toThrow();
   });
 });

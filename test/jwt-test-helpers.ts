@@ -1,5 +1,10 @@
 import * as jose from "jose";
 
+export const TEST_APP_ID =
+  "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739";
+export const OTHER_TEST_APP_ID =
+  "ari:cloud:ecosystem::app/800e1694-28dc-4a05-90e5-d46e05a8fab1";
+
 export interface TestKeyPair {
   kid: string;
   privateKey: jose.CryptoKey;
@@ -46,6 +51,8 @@ export async function signTestJwt(
   }
   if (options.issuer !== undefined) {
     jwt = jwt.setIssuer(options.issuer);
+  } else if (!Object.hasOwn(options, "issuer")) {
+    jwt = jwt.setIssuer("forge/invocation-token");
   }
   return jwt.sign(keyPair.privateKey);
 }

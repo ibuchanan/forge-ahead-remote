@@ -77,7 +77,9 @@ The standalone validators and the Express and Fastify adapters share a remote
 key store per resolved JWKS URL (including the default) within the loaded
 package instance. A caller-supplied `jwks` resolver takes precedence and controls
 its own caching. Calling `createJwksKeyStore()` directly still creates a fresh
-resolver. Use trusted configuration for `jwksUrl`, not request input.
+resolver. Use trusted configuration for `jwksUrl`, not request input. Remote
+JWKS URLs must use HTTPS. For local tests that serve keys over plain HTTP, set
+`allowInsecureJwksUrl: true`; leave it off in production.
 
 The shared resolver uses `jose` defaults: a fetched key set stays fresh for
 10 minutes. A verification after that window refreshes it. During rotation,
@@ -94,7 +96,7 @@ proves that Forge signed the header and payload together.
 
 The library must read some unverified information before that point.
 It reads the header to enforce `RS256` and find `kid`;
-it may also decode the payload to select expected audience or issuer values.
+it may also decode the payload to look up an expected audience in trusted configuration. The issuer is always `forge/invocation-token`.
 This data is only an input to verification.
 It is never
 authorization,

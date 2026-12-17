@@ -2,7 +2,7 @@ import { ok, type ProblemDetails, type Result } from "@forge-ahead/errors";
 import { missingExpectedAudience } from "./auth-failure";
 import type { ForgeInvocationTokenPayload } from "./context";
 
-const DEFAULT_FORGE_ISSUER = "forge/invocation-token";
+export const FORGE_INVOCATION_TOKEN_ISSUER = "forge/invocation-token";
 
 export interface ExpectedForgeInvocationClaims {
   audience: string;
@@ -11,7 +11,6 @@ export interface ExpectedForgeInvocationClaims {
 
 export interface SelectExpectedForgeInvocationClaimsInput {
   audience?: string;
-  issuer?: string;
   deriveAudience?: (payload: ForgeInvocationTokenPayload) => string | undefined;
   unverifiedPayload: ForgeInvocationTokenPayload;
 }
@@ -27,6 +26,22 @@ export function resolveAppId(
   return typeof id === "string" ? id : undefined;
 }
 
+export function assertForgeAppId(
+  audience: unknown,
+): asserts audience is string {
+  const appId =
+    /^ari:cloud:ecosystem::app\/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/;
+  if (
+    typeof audience !== "string" ||
+    audience !== audience.trim() ||
+    !appId.test(audience)
+  ) {
+    throw new TypeError(
+      "Expected a Forge app ID (ari:cloud:ecosystem::app/<uuid>)",
+    );
+  }
+}
+
 function selectAudience(
   input: SelectExpectedForgeInvocationClaimsInput,
 ): string | undefined {
@@ -40,11 +55,12 @@ export function selectExpectedForgeInvocationClaims(
   input: SelectExpectedForgeInvocationClaimsInput,
 ): Result<ExpectedForgeInvocationClaims, ProblemDetails> {
   const audience = selectAudience(input);
-  if (typeof audience !== "string" || audience.trim() === "") {
+  if (audience === undefined) {
     return missingExpectedAudience();
   }
+  assertForgeAppId(audience);
   return ok({
     audience,
-    issuer: input.issuer ?? DEFAULT_FORGE_ISSUER,
+    issuer: FORGE_INVOCATION_TOKEN_ISSUER,
   });
 }

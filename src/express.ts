@@ -9,6 +9,7 @@ import type { ForgeRemoteContext } from "./context";
 import {
   type ForgeRemoteRequestHeaders,
   toHttpAuthFailureResponse,
+  validateAuthConfiguration,
   type ValidateAuthHeaderOptions,
   validateForgeRemoteRequest,
 } from "./verify";
@@ -78,6 +79,7 @@ class ForgeRemoteUser implements User {
 export function forgeRemoteAuthMiddleware(
   options: ForgeRemoteAuthMiddlewareOptions = {},
 ): RequestHandler {
+  validateAuthConfiguration(options);
   const systemTokenHeader = pickForwardedTokenHeader(
     options.systemTokenHeader,
     DEFAULT_SYSTEM_TOKEN_HEADER,

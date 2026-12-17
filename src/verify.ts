@@ -14,6 +14,8 @@ import {
   type ForgeRemoteContext,
 } from "./context";
 import {
+  assertForgeAppId,
+  FORGE_INVOCATION_TOKEN_ISSUER,
   resolveAppId,
   selectExpectedForgeInvocationClaims,
 } from "./expected-claims";
@@ -26,38 +28,50 @@ const FORGE_INVOCATION_TOKEN_ALGORITHM = "RS256";
 
 export interface CreateJwksKeyStoreOptions {
   jwksUrl?: string | URL;
+  /** Allow plain HTTP in non-production environments only. */
+  allowInsecureJwksUrl?: boolean;
+}
+
+function parseJwksUrl(options: CreateJwksKeyStoreOptions): URL {
+  const url = new URL(options.jwksUrl ?? ATLASSIAN_FORGE_JWKS_URL);
+  if (
+    url.protocol !== "https:" &&
+    !(url.protocol === "http:" && options.allowInsecureJwksUrl === true)
+  ) {
+    throw new TypeError("JWKS URL must use HTTPS");
+  }
+  return url;
 }
 
 export function createJwksKeyStore(
   options: CreateJwksKeyStoreOptions = {},
 ): jose.JWTVerifyGetKey {
-  return jose.createRemoteJWKSet(
-    new URL(options.jwksUrl ?? ATLASSIAN_FORGE_JWKS_URL),
-  );
+  return jose.createRemoteJWKSet(parseJwksUrl(options));
 }
 
-export interface VerifyJwtOptions {
+export interface VerifyJwtOptions extends CreateJwksKeyStoreOptions {
   token: string;
   audience: string;
   jwks?: jose.JWTVerifyGetKey;
-  jwksUrl?: string | URL;
-  issuer?: string;
   /** Maximum age in seconds from FIT issuance. Defaults to 25 seconds. */
   maxTokenAge?: number;
 }
 
 const keyStoresByUrl = new Map<string, jose.JWTVerifyGetKey>();
 
-function resolveKeyStore(options: VerifyJwtOptions): jose.JWTVerifyGetKey {
+type KeyStoreOptions = CreateJwksKeyStoreOptions &
+  Pick<VerifyJwtOptions, "jwks">;
+
+function resolveKeyStore(options: KeyStoreOptions): jose.JWTVerifyGetKey {
   if (options.jwks !== undefined) {
     return options.jwks;
   }
 
-  const jwksUrl = new URL(options.jwksUrl ?? ATLASSIAN_FORGE_JWKS_URL).href;
-  let keyStore = keyStoresByUrl.get(jwksUrl);
+  const jwksUrl = parseJwksUrl(options);
+  let keyStore = keyStoresByUrl.get(jwksUrl.href);
   if (keyStore === undefined) {
-    keyStore = createJwksKeyStore({ jwksUrl });
-    keyStoresByUrl.set(jwksUrl, keyStore);
+    keyStore = jose.createRemoteJWKSet(jwksUrl);
+    keyStoresByUrl.set(jwksUrl.href, keyStore);
   }
   return keyStore;
 }
@@ -65,6 +79,7 @@ function resolveKeyStore(options: VerifyJwtOptions): jose.JWTVerifyGetKey {
 export async function verifyJwt(
   options: VerifyJwtOptions,
 ): Promise<jose.JWTVerifyResult> {
+  assertForgeAppId(options.audience);
   const keyStore = resolveKeyStore(options);
   return jose.jwtVerify(options.token, keyStore, {
     algorithms: [FORGE_INVOCATION_TOKEN_ALGORITHM],
@@ -72,7 +87,7 @@ export async function verifyJwt(
     maxTokenAge: options.maxTokenAge ?? 25,
     clockTolerance: 0,
     audience: options.audience,
-    issuer: options.issuer,
+    issuer: FORGE_INVOCATION_TOKEN_ISSUER,
   });
 }
 
@@ -84,18 +99,25 @@ export async function verifyAndParseJwt(
 }
 
 export interface ValidateAuthHeaderOptions
-  extends Pick<VerifyJwtOptions, "maxTokenAge"> {
-  jwks?: jose.JWTVerifyGetKey;
-  jwksUrl?: string | URL;
-  /** Trusted app ID from remote configuration. */
+  extends KeyStoreOptions,
+    Pick<VerifyJwtOptions, "maxTokenAge"> {
+  /** Trusted app ID (ari:cloud:ecosystem::app/<uuid>) from remote configuration. */
   audience?: string;
-  issuer?: string;
   /**
    * Looks up a trusted app ID in remote configuration. The decoded payload
    * is unverified and may only be used as a lookup key, never as the source
    * of the expected app ID. Return undefined when there is no trusted match.
    */
   deriveAudience?: (payload: ForgeInvocationTokenPayload) => string | undefined;
+}
+
+export function validateAuthConfiguration(
+  options: ValidateAuthHeaderOptions,
+): jose.JWTVerifyGetKey {
+  if (options.audience !== undefined) {
+    assertForgeAppId(options.audience);
+  }
+  return resolveKeyStore(options);
 }
 
 export interface ValidateAuthHeaderInput extends ValidateAuthHeaderOptions {
@@ -122,6 +144,7 @@ async function verifyForgeInvocationTokenFromAuthorization(
   authorization: string | undefined,
   options: ValidateAuthHeaderOptions,
 ): Promise<Result<VerifiedForgeInvocationToken, ProblemDetails>> {
+  const jwks = validateAuthConfiguration(options);
   const token = extractBearerToken(authorization);
   if (token === undefined) {
     return missingOrMalformedAuthorization();
@@ -143,7 +166,6 @@ async function verifyForgeInvocationTokenFromAuthorization(
 
   const expectedClaims = selectExpectedForgeInvocationClaims({
     audience: options.audience,
-    issuer: options.issuer,
     deriveAudience: options.deriveAudience,
     unverifiedPayload,
   });
@@ -156,9 +178,7 @@ async function verifyForgeInvocationTokenFromAuthorization(
     const payload = await verifyAndParseJwt({
       token,
       audience,
-      issuer,
-      jwks: options.jwks,
-      jwksUrl: options.jwksUrl,
+      jwks,
       maxTokenAge: options.maxTokenAge,
     });
     if (resolveAppId(payload) !== audience) {

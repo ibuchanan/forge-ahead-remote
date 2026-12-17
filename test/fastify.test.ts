@@ -7,7 +7,8 @@ import {
   tamperSignature,
 } from "./jwt-test-helpers";
 
-const audience = "ari:cloud:ecosystem::app/123";
+const audience =
+  "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739";
 
 async function createSignedToken() {
   const keyPair = await generateTestKeyPair("test-kid");

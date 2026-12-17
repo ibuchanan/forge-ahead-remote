@@ -49,8 +49,8 @@
 
 | Type                                | Description                                                        |
 | ----------------------------------- | ------------------------------------------------------------------ |
-| `CreateJwksKeyStoreOptions`         | Optional `jwksUrl` input for `createJwksKeyStore`.                 |
-| `VerifyJwtOptions`                  | Token, audience, optional issuer, and optional JWKS inputs.        |
+| `CreateJwksKeyStoreOptions`         | Optional JWKS URL and non-production HTTP opt-in.                  |
+| `VerifyJwtOptions`                  | Token, Forge app ID, and optional JWKS inputs.                     |
 | `ValidateAuthHeaderOptions`         | Verification options for Authorization header validation.          |
 | `ValidateAuthHeaderInput`           | Authorization header plus validation options.                      |
 | `ForgeRemoteRequestHeaders`         | Normalized request header names accepted by request validation.    |
@@ -69,21 +69,25 @@
 
 ## Verification Options
 
-| Option           | Type                               | Default                                                  | Description                              |
-| ---------------- | ---------------------------------- | -------------------------------------------------------- | ---------------------------------------- |
-| `token`          | `string`                           | Required                                                 | JWT string to verify.                    |
-| `audience`       | `string`                           | Required for low-level verification                      | Expected JWT audience.                   |
-| `issuer`         | `string`                           | `forge/invocation-token` for request-boundary validators | Expected JWT issuer.                     |
-| `jwks`           | `jose.JWTVerifyGetKey`             | `undefined`                                              | Injected key resolver.                   |
-| `jwksUrl`        | `string \| URL`                    | `ATLASSIAN_FORGE_JWKS_URL`                               | JWKS URL used when `jwks` is absent.     |
-| `deriveAudience` | `(payload) => string \| undefined` | `undefined`                                              | Look up app ID in trusted configuration. |
-| `maxTokenAge`    | `number`                           | `25`                                                     | Maximum age in seconds from `iat`.       |
+| Option                 | Type                               | Default                             | Description                                            |
+| ---------------------- | ---------------------------------- | ----------------------------------- | ------------------------------------------------------ |
+| `token`                | `string`                           | Required                            | JWT string to verify.                                  |
+| `audience`             | `string`                           | Required for low-level verification | Full Forge app ID (`ari:cloud:ecosystem::app/<uuid>`). |
+| `jwks`                 | `jose.JWTVerifyGetKey`             | `undefined`                         | Injected key resolver.                                 |
+| `jwksUrl`              | `string \| URL`                    | `ATLASSIAN_FORGE_JWKS_URL`          | HTTPS JWKS URL used when `jwks` is absent.             |
+| `allowInsecureJwksUrl` | `boolean`                          | `false`                             | Allow plain HTTP for non-production key sets only.     |
+| `deriveAudience`       | `(payload) => string \| undefined` | `undefined`                         | Look up app ID in trusted configuration.               |
+| `maxTokenAge`          | `number`                           | `25`                                | Maximum age in seconds from `iat`.                     |
 
 Remote verification [shares key stores by URL](../explanation/fit-jwt-verification.md#how-forges-public-key-is-selected) when `jwks` is omitted.
 
 Request-boundary validators require a trusted app ID from `audience` or, if
 omitted, `deriveAudience`. Both JWT `aud` and verified `app.id` must match that
-ID. No trusted configuration match means 401, not a token-derived fallback. See
+ID. Use the complete app ARI with a hyphenated UUID and no surrounding whitespace.
+The adapters throw on invalid explicit configuration at creation. Standalone
+validators reject their promises before parsing the token; invalid IDs returned
+by `deriveAudience` are configuration errors when the lookup runs. No trusted
+configuration match still means 401, not a token-derived fallback. See
 [App binding required by Forge](../explanation/fit-jwt-verification.md#app-binding-required-by-forge).
 
 ## JWT Verification Policy
@@ -95,7 +99,7 @@ ID. No trusted configuration match means 401, not a token-derived fallback. See
 | Request-boundary protected-header fields | `validateAuthHeader` and `validateForgeRemoteRequest` require `alg: "RS256"` and a non-empty `kid`.                                                                                            |
 | JWKS selection                           | The injected or remote `jose` JWK set resolves a public RSA verification key using the protected header, including `alg` and `kid`.                                                            |
 | Signature verification                   | `jose.jwtVerify` verifies the signature before it returns a payload.                                                                                                                           |
-| Claim verification                       | JOSE checks audience, optional issuer, required `exp`, `iat`, `nbf`, and `jti`, and the age limit. Clock tolerance is zero. Request validators default issuer to `forge/invocation-token`.     |
+| Claim verification                       | JOSE checks audience, the fixed `forge/invocation-token` issuer, required `exp`, `iat`, `nbf`, and `jti`, and the age limit. Clock tolerance is zero.                                          |
 | Unverified data                          | `deriveAudience` receives decoded, unverified FIT payload data only to select verification parameters. It is not trusted context.                                                              |
 | Isolated Cloud JWKS routing              | Forge documents that an `icLabel` can select an isolated-cloud JWKS URL. Validate it before URL interpolation; inject the resulting `jwks` or `jwksUrl` rather than changing the RS256 policy. |
 
