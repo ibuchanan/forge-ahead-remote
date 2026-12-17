@@ -4,6 +4,7 @@ import {
   type User,
 } from "@a2a-js/sdk/server";
 import type { Request, RequestHandler } from "express";
+import { notifyAuthOutcome, type OnAuthOutcome } from "./auth-outcome";
 import { extractCloudId } from "./cloud-id";
 import type { ForgeRemoteContext } from "./context";
 import {
@@ -27,6 +28,8 @@ export interface ForgeRemoteAuthMiddlewareOptions
   systemTokenHeader?: string;
   /** Header name for the forwarded Forge user token. */
   userTokenHeader?: string;
+  /** Observe the verification outcome without awaiting the callback. */
+  onAuthOutcome?: OnAuthOutcome;
 }
 
 const DEFAULT_SYSTEM_TOKEN_HEADER = "x-forge-oauth-system";
@@ -90,6 +93,7 @@ export function forgeRemoteAuthMiddleware(
   );
 
   return async (req, res, next) => {
+    const { onAuthOutcome, ...verificationOptions } = options;
     const forgeReq = req as ForgeRemoteRequest;
     const headers: ForgeRemoteRequestHeaders = {
       authorization: forgeReq.headers.authorization,
@@ -98,17 +102,31 @@ export function forgeRemoteAuthMiddleware(
     };
 
     const result = await validateForgeRemoteRequest({
-      ...options,
+      ...verificationOptions,
       headers,
     });
 
     if (result.isErr()) {
       const { status, body } = toHttpAuthFailureResponse(result.error);
+      if (status === 401) {
+        notifyAuthOutcome(onAuthOutcome, {
+          event: "remote.auth.rejected",
+          reason: "authentication-rejected",
+          status,
+        });
+      } else if (status === 502) {
+        notifyAuthOutcome(onAuthOutcome, {
+          event: "remote.auth.rejected",
+          reason: "verification-unavailable",
+          status,
+        });
+      }
       res.status(status).json(body);
       return;
     }
 
     forgeReq.forgeRemoteContext = result.value;
+    notifyAuthOutcome(onAuthOutcome, { event: "remote.auth.accepted" });
     next();
   };
 }

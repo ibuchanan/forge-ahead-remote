@@ -58,7 +58,9 @@ reasons behind a boundary, see [`docs/adr/`](../docs/adr/).
 ### Framework adapters
 
 - The `express` subpath provides FIT validation middleware plus an A2A user
-  builder and call-context builder.
+  builder and call-context builder. Its optional authentication outcome observer
+  reports acceptance and classified 401/502 rejections without exposing request
+  data or changing the response.
 - The `fastify` subpath provides a FIT validation hook.
 
 ## Not present today
@@ -68,8 +70,7 @@ assumed to:
 
 - A health-check subpath: no report types, monitor, readiness cache, or
   `/livez` and `/readyz` routes.
-- An observer for authentication outcomes on either framework adapter. A
-  consumer cannot see a rejection except through the HTTP response.
+- An authentication outcome observer on the Fastify adapter.
 - A typed accessor that returns verified context from an A2A user.
 - Recognition of the SDK 1.x send methods (`SendMessage`,
   `SendStreamingMessage`) in the Rovo request guard.

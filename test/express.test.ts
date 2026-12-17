@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildForgeRemoteContext } from "../src/context";
 import {
   type ForgeRemoteRequest,
@@ -6,6 +6,7 @@ import {
   forgeRemoteServerCallContextBuilder,
   forgeRemoteUserBuilder,
 } from "../src/express";
+import type { ForgeRemoteAuthOutcome } from "../src/index";
 import {
   generateTestKeyPair,
   signTestJwt,
@@ -98,6 +99,186 @@ describe("forgeRemoteAuthMiddleware", () => {
     const tokens = req.forgeRemoteContext?.forwardedTokens;
     expect(tokens?.system?.token).toBe("system-token");
     expect(tokens?.user?.token).toBe("user-token");
+  });
+
+  it("observes acceptance after attaching context and before calling next", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const token = await signTestJwt(
+      keyPair,
+      { principal, app: { id: audience } },
+      { audience },
+    );
+    const req = makeRequest({
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-forge-oauth-system": "system-token",
+        "x-forge-oauth-user": "user-token",
+      },
+      body: { sensitive: "request-body" },
+    });
+    const res = makeResponse();
+    const calls: unknown[] = [];
+    const middleware = forgeRemoteAuthMiddleware({
+      audience,
+      jwks: keyPair.jwks,
+      onAuthOutcome(outcome) {
+        calls.push([outcome, req.forgeRemoteContext?.fit.principal]);
+      },
+    });
+
+    await middleware(req, res as never, () => calls.push("next"));
+
+    expect(calls).toStrictEqual([
+      [{ event: "remote.auth.accepted" }, principal],
+      "next",
+    ]);
+    expect(res.body).toBeUndefined();
+  });
+
+  it("observes authentication rejection before sending the unchanged 401 response", async () => {
+    const req = makeRequest({ headers: { authorization: "Bearer invalid" } });
+    const res = makeResponse();
+    const { next, wasCalled } = makeNext();
+    const calls: unknown[] = [];
+    const middleware = forgeRemoteAuthMiddleware({
+      audience,
+      onAuthOutcome(outcome) {
+        calls.push([outcome, res.body]);
+      },
+    });
+
+    await middleware(req, res as never, next);
+
+    expect(calls).toStrictEqual([
+      [
+        {
+          event: "remote.auth.rejected",
+          reason: "authentication-rejected",
+          status: 401,
+        },
+        undefined,
+      ],
+    ]);
+    expect(wasCalled()).toBe(false);
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toStrictEqual({
+      type: "https://httpstatuses.io/401",
+      title: "Unauthorized",
+      status: 401,
+      detail: "Forge Remote authentication failed",
+    });
+  });
+
+  it("observes verification unavailability without exposing the JWKS error", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const token = await signTestJwt(keyPair, { principal }, { audience });
+    const req = makeRequest({ headers: { authorization: `Bearer ${token}` } });
+    const res = makeResponse();
+    const { next, wasCalled } = makeNext();
+    const onAuthOutcome = vi.fn<(outcome: ForgeRemoteAuthOutcome) => void>();
+
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("private network exception");
+    });
+    try {
+      const middleware = forgeRemoteAuthMiddleware({
+        audience,
+        jwksUrl: "https://express-jwks-failure.example.test/jwks.json",
+        onAuthOutcome,
+      });
+      await middleware(req, res as never, next);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(onAuthOutcome.mock.calls).toStrictEqual([
+      [
+        {
+          event: "remote.auth.rejected",
+          reason: "verification-unavailable",
+          status: 502,
+        },
+      ],
+    ]);
+    expect(wasCalled()).toBe(false);
+    expect(res.statusCode).toBe(502);
+    expect(res.body).toStrictEqual({
+      type: "https://httpstatuses.io/502",
+      title: "Bad Gateway",
+      status: 502,
+      detail: "Forge Invocation Token verification could not complete",
+      instance: undefined,
+      timestamp: expect.any(String),
+    });
+  });
+
+  it("still sends the rejection response when the observer throws", async () => {
+    const req = makeRequest();
+    const res = makeResponse();
+    const { next, wasCalled } = makeNext();
+    const onAuthOutcome = vi.fn(() => {
+      throw new Error("observer failed");
+    });
+    const middleware = forgeRemoteAuthMiddleware({ audience, onAuthOutcome });
+
+    await middleware(req, res as never, next);
+
+    expect(onAuthOutcome).toHaveBeenCalledTimes(1);
+    expect(wasCalled()).toBe(false);
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("sends the response while the observer is pending and handles its later rejection", async () => {
+    const req = makeRequest();
+    const res = makeResponse();
+    const { next, wasCalled } = makeNext();
+    let rejectObserver!: (reason: Error) => void;
+    const pending = new Promise<void>((_, reject) => {
+      rejectObserver = reject;
+    });
+    const onAuthOutcome = vi.fn(() => pending);
+    const middleware = forgeRemoteAuthMiddleware({ audience, onAuthOutcome });
+
+    await middleware(req, res as never, next);
+
+    expect(onAuthOutcome).toHaveBeenCalledTimes(1);
+    expect(wasCalled()).toBe(false);
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toBeDefined();
+    rejectObserver(new Error("observer failed"));
+    // Let Node report any unhandled rejection to Vitest.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  });
+
+  it("preserves unexpected verification failures without emitting an outcome", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const token = await signTestJwt(
+      keyPair,
+      { app: { id: audience } },
+      { audience },
+    );
+    const req = makeRequest({ headers: { authorization: `Bearer ${token}` } });
+    const res = makeResponse();
+    const { next, wasCalled } = makeNext();
+    const onAuthOutcome = vi.fn<(outcome: ForgeRemoteAuthOutcome) => void>();
+    const middleware = forgeRemoteAuthMiddleware({
+      audience,
+      jwks: keyPair.jwks,
+      checkReplay: async () => {
+        throw new Error("replay store failed");
+      },
+      onAuthOutcome,
+    });
+
+    await middleware(req, res as never, next);
+
+    expect(onAuthOutcome).not.toHaveBeenCalled();
+    expect(wasCalled()).toBe(false);
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toMatchObject({
+      status: 500,
+      detail: "Forge Invocation Token verification failed unexpectedly",
+    });
   });
 
   it("rejects a missing authorization header with 401", async () => {

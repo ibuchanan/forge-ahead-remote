@@ -56,6 +56,8 @@
 | `ValidateAuthHeaderInput`           | Authorization header plus validation options.                      |
 | `ForgeRemoteRequestHeaders`         | Normalized request header names accepted by request validation.    |
 | `ValidateForgeRemoteRequestInput`   | Headers plus validation options.                                   |
+| `ForgeRemoteAuthOutcome`            | Allowlisted acceptance or classified rejection.                    |
+| `OnAuthOutcome`                     | Callback returning `void` or `Promise<void>`.                      |
 | `HttpAuthFailureResponse`           | HTTP status and Problem Details body pair.                         |
 | `ForgeInvocationTokenPayload`       | Permissive Forge Invocation Token payload.                         |
 | `ForgeRemoteContext`                | Verified FIT payload, verification metadata, and forwarded tokens. |
@@ -318,10 +320,26 @@ helpers still exist, they are deprecated and kept only for migration.
 | Export                                  | Kind     | Description                                                         |
 | --------------------------------------- | -------- | ------------------------------------------------------------------- |
 | `ForgeRemoteRequest`                    | type     | Express `Request` extended with `forgeRemoteContext?`.              |
-| `ForgeRemoteAuthMiddlewareOptions`      | type     | FIT validation options plus forwarded-token header names.           |
+| `ForgeRemoteAuthMiddlewareOptions`      | type     | FIT validation, token headers, and optional outcome observer.       |
 | `forgeRemoteAuthMiddleware(options)`    | function | Express middleware that validates the FIT and attaches the context. |
 | `forgeRemoteUserBuilder(req)`           | function | A2A `UserBuilder` that reads the attached context.                  |
 | `forgeRemoteServerCallContextBuilder()` | function | Sets the A2A tenant from the authenticated FIT's `context.cloudId`. |
+
+Pass `onAuthOutcome` to observe Express FIT verification without parsing the
+HTTP response or re-verifying the token. The callback receives exactly one of:
+
+| `event`                | `reason`                   | `status` |
+| ---------------------- | -------------------------- | -------- |
+| `remote.auth.accepted` | —                          | —        |
+| `remote.auth.rejected` | `authentication-rejected`  | `401`    |
+| `remote.auth.rejected` | `verification-unavailable` | `502`    |
+
+On acceptance the middleware calls the observer after attaching verified
+context and before calling `next`. On a classified rejection it calls the
+observer before sending the unchanged failure response. Unexpected `500`
+verification failures do not emit an outcome. No request data, credentials,
+claims, or error details are included. The middleware does not await the
+observer or propagate a throw or rejected promise from it.
 
 `forgeRemoteUserBuilder` uses the verified FIT's `principal` (the invoking
 user's Atlassian account ID) as `userName`. If the principal is absent, empty,

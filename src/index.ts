@@ -1,3 +1,4 @@
+export type { ForgeRemoteAuthOutcome, OnAuthOutcome } from "./auth-outcome";
 export { extractCloudId } from "./cloud-id";
 export type {
   BuildForgeRemoteContextInput,
