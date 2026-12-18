@@ -22,9 +22,21 @@ _Avoid_: whole remote framework, generic JWT framework
 A request-boundary failure to authenticate a Forge Remote request, covering
 missing or malformed authentication input, malformed Forge Invocation Tokens,
 tokens rejected by verification, missing verification parameters, and
-verification infrastructure failures before they are mapped into caller-facing
-Problem Details.
-_Avoid_: generic error, HTTP response, jose error
+verification infrastructure failures. Each failure has a stable, named kind, so
+callers, operators, and tests can tell them apart without reading message text.
+It is the single description of why authentication did not succeed: the
+diagnostic Problem Details, the caller-facing response, and the Remote
+Authentication Outcome all follow from it.
+_Avoid_: generic error, HTTP response, jose error, failure message, auth rejection
+
+**Remote Authentication Outcome**:
+The allowlisted, observer-safe summary of how authenticating one Forge Remote
+request ended: accepted; rejected because the Forge Invocation Token was not
+trusted; unavailable because of a Verification Infrastructure Failure; or failed
+unexpectedly. Every authenticated or failed request has exactly one outcome.
+An outcome for a failed request also names the kind of Remote Authentication
+Failure, but an outcome never carries request data or credentials.
+_Avoid_: auth log record, audit event, raw verification result
 
 **Forge Invocation Token**:
 The signed JWT attached by Forge to Forge Remote requests. The library verifies
