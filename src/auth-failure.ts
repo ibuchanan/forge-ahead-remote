@@ -271,6 +271,12 @@ export function verificationFailureFromError(
   ) {
     return remoteAuthenticationFailure("expired-forge-invocation-token");
   }
+  if (
+    error instanceof jose.errors.JWTClaimValidationFailed &&
+    error.claim === "aud"
+  ) {
+    return untrustedForgeApp();
+  }
   if (error instanceof jose.errors.JWTClaimValidationFailed) {
     return forbiddenForgeInvocationTokenClaims();
   }

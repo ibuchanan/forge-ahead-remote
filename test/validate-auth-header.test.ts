@@ -172,7 +172,7 @@ describe("validateAuthHeader", () => {
       jwks: keyPair.jwks,
     });
 
-    expectFailure(result, "forbidden-forge-invocation-token-claims");
+    expectFailure(result, "untrusted-forge-app");
   });
 
   it("returns a 401 failure for a mismatched issuer using the default", async () => {

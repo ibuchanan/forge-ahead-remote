@@ -207,6 +207,19 @@ const FAILURE_SCENARIOS: FailureScenario[] = [
     arrange: () => trustedFit({ app: { id: OTHER_TEST_APP_ID } }),
   },
   {
+    kind: "untrusted-forge-app",
+    ...rejected,
+    arrange: async () => {
+      const keyPair = await generateTestKeyPair("test-kid");
+      const token = await signTestJwt(
+        keyPair,
+        { app: { id: TEST_APP_ID } },
+        { audience: OTHER_TEST_APP_ID },
+      );
+      return withToken(token, { audience: TEST_APP_ID, jwks: keyPair.jwks });
+    },
+  },
+  {
     kind: "forge-environment-not-allowed",
     ...rejected,
     arrange: () =>
