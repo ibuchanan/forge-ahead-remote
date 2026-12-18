@@ -23,24 +23,22 @@ Select the preset that matches the route:
 Authenticate the Forge Remote request at the request boundary:
 
 ```ts
-import {
-  toHttpAuthFailureResponse,
-  validateForgeRemoteRequest,
-} from "@forge-ahead/remote";
+import { createForgeRemoteRequestValidator } from "@forge-ahead/remote";
 
-const authResult = await validateForgeRemoteRequest({
+// Create once; invalid trust configuration throws a TypeError here.
+const validate = createForgeRemoteRequestValidator({
   audience: configuredForgeAppId, // from trusted server settings
-  headers: {
-    authorization: request.headers.authorization,
-    appSystemToken: request.headers["x-forge-oauth-system"],
-    appUserToken: request.headers["x-forge-oauth-user"],
-  },
 });
 
+const authResult = await validate(request.headers);
+
 if (authResult.isErr()) {
-  const { status, body } = toHttpAuthFailureResponse(authResult.error);
+  // Send only the safe response; log authResult.error.problem if needed.
+  const { status, body } = authResult.error.response;
   return sendResponse(status, body);
 }
+
+const { context } = authResult.value;
 ```
 
 ## Validate the route contract

@@ -30,46 +30,86 @@
 
 ## Root Exports
 
-| Export                               | Kind     | Description                                                                 |
-| ------------------------------------ | -------- | --------------------------------------------------------------------------- |
-| `ATLASSIAN_FORGE_JWKS_URL`           | constant | Default Atlassian Forge JWKS URL.                                           |
-| `createJwksKeyStore(options?)`       | function | Creates a `jose` remote JWK set resolver.                                   |
-| `verifyJwt(options)`                 | function | Verifies an `RS256` JWT with `jose.jwtVerify`.                              |
-| `verifyAndParseJwt(options)`         | function | Verifies an `RS256` JWT and returns its payload.                            |
-| `validateAuthHeader(input)`          | function | Validates a Bearer Forge Invocation Token and returns the verified payload. |
-| `validateForgeRemoteRequest(input)`  | function | Validates the Authorization header and returns a `ForgeRemoteContext`.      |
-| `toHttpAuthFailureResponse(problem)` | function | Maps a Problem Details auth failure to `{ status, body }`.                  |
-| `buildForgeRemoteContext(input)`     | function | Builds a `ForgeRemoteContext` from already verified values.                 |
-| `parseJwt(jwt)`                      | function | Parses a three-part JWT without verifying it.                               |
-| `getKeyIdFromToken(jwt)`             | function | Returns the JWT header `kid` when it is a string.                           |
-| `extractCloudId(value)`              | function | Returns a bare Cloud ID UUID or extracts one from a legacy Jira site ARI.   |
-| `getForgeApiBaseUrl(fit)`            | function | Reads the opaque product API base URL from the current verified FIT.        |
-| `isJwtExpired(jwt, nowEpochSeconds)` | function | Returns `true` when the JWT `exp` claim is numeric and expired.             |
-| `JwtParseError`                      | class    | Error thrown by malformed JWT parsing.                                      |
+| Export                                       | Kind     | Description                                                                                                                 |
+| -------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ATLASSIAN_FORGE_JWKS_URL`                   | constant | Default Atlassian Forge JWKS URL.                                                                                           |
+| `createJwksKeyStore(options?)`               | function | Creates a `jose` remote JWK set resolver.                                                                                   |
+| `verifyJwt(options)`                         | function | Verifies an `RS256` JWT with `jose.jwtVerify`.                                                                              |
+| `verifyAndParseJwt(options)`                 | function | Verifies an `RS256` JWT and returns its payload.                                                                            |
+| `createForgeRemoteRequestValidator(options)` | function | Prepares a Request-Boundary Validator; throws a `TypeError` for invalid trust configuration.                                |
+| `validateAuthHeader(input)`                  | function | Validates a Bearer Forge Invocation Token; returns the verified payload or a `RemoteAuthenticationFailure`.                 |
+| `validateForgeRemoteRequest(input)`          | function | One-shot wrapper: creates a validator and calls it once; returns a `ForgeRemoteContext` or a `RemoteAuthenticationFailure`. |
+| `buildForgeRemoteContext(input)`             | function | Builds a `ForgeRemoteContext` from already verified values.                                                                 |
+| `parseJwt(jwt)`                              | function | Parses a three-part JWT without verifying it.                                                                               |
+| `getKeyIdFromToken(jwt)`                     | function | Returns the JWT header `kid` when it is a string.                                                                           |
+| `extractCloudId(value)`                      | function | Returns a bare Cloud ID UUID or extracts one from a legacy Jira site ARI.                                                   |
+| `getForgeApiBaseUrl(fit)`                    | function | Reads the opaque product API base URL from the current verified FIT.                                                        |
+| `isJwtExpired(jwt, nowEpochSeconds)`         | function | Returns `true` when the JWT `exp` claim is numeric and expired.                                                             |
+| `JwtParseError`                              | class    | Error thrown by malformed JWT parsing.                                                                                      |
 
 ## Root Types
 
-| Type                                | Description                                                        |
-| ----------------------------------- | ------------------------------------------------------------------ |
-| `CreateJwksKeyStoreOptions`         | Optional JWKS URL and non-production HTTP opt-in.                  |
-| `VerifyJwtOptions`                  | Token, Forge app ID, and optional JWKS inputs.                     |
-| `ValidateAuthHeaderOptions`         | Verification options for Authorization header validation.          |
-| `ValidateAuthHeaderInput`           | Authorization header plus validation options.                      |
-| `ForgeRemoteRequestHeaders`         | Normalized request header names accepted by request validation.    |
-| `ValidateForgeRemoteRequestInput`   | Headers plus validation options.                                   |
-| `RemoteAuthenticationOutcome`       | Allowlisted acceptance or classified failure, naming its kind.     |
-| `OnAuthOutcome`                     | Callback returning `void` or `Promise<void>`.                      |
-| `HttpAuthFailureResponse`           | HTTP status and Problem Details body pair.                         |
-| `ForgeInvocationTokenPayload`       | Permissive Forge Invocation Token payload.                         |
-| `ForgeRemoteContext`                | Verified FIT payload, verification metadata, and forwarded tokens. |
-| `ForgeRemoteContextVerification`    | Audience and optional issuer used for verification.                |
-| `ForgeRemoteContextForwardedTokens` | Optional system and user forwarded token values.                   |
-| `ForwardedForgeToken`               | Forwarded token object with `kind` and `token`.                    |
-| `ForwardedForgeTokenKind`           | `"system"` or `"user"`.                                            |
-| `BuildForgeRemoteContextInput`      | Input for `buildForgeRemoteContext`.                               |
-| `JwtHeader`                         | Permissive JWT header object.                                      |
-| `JwtPayload`                        | Permissive JWT payload object.                                     |
-| `JwtToken`                          | Parsed JWT header, payload, and signature.                         |
+| Type                                 | Description                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `CreateJwksKeyStoreOptions`          | Optional JWKS URL and non-production HTTP opt-in.                                              |
+| `VerifyJwtOptions`                   | Token, Forge app ID, and optional JWKS inputs.                                                 |
+| `ValidateAuthHeaderOptions`          | Verification options for Authorization header validation.                                      |
+| `ValidateAuthHeaderInput`            | Authorization header plus validation options.                                                  |
+| `ForgeRemoteRequestValidatorOptions` | Verification Options plus optional `systemTokenHeader` and `userTokenHeader`.                  |
+| `ForgeRemoteRequestValidator`        | `(headers) => Promise<Result<AuthenticatedForgeRemoteRequest, RemoteAuthenticationFailure>>`.  |
+| `ForgeRemoteRequestHeaderRecord`     | `Readonly<Record<string, string \| readonly string[] \| undefined>>`; read case-insensitively. |
+| `AuthenticatedForgeRemoteRequest`    | `{ context: ForgeRemoteContext; outcome: { event: "remote.auth.accepted" } }`.                 |
+| `ValidateForgeRemoteRequestInput`    | `headers: ForgeRemoteRequestHeaderRecord` plus `ForgeRemoteRequestValidatorOptions`.           |
+| `RemoteAuthenticationFailure`        | Failure `kind`, diagnostic `problem`, safe `response`, and `outcome`.                          |
+| `RemoteAuthenticationFailureKind`    | Union of the [failure kinds](#authentication-failures).                                        |
+| `RemoteAuthenticationOutcome`        | `{ event: "remote.auth.accepted" }` or a `RemoteAuthenticationFailureOutcome`.                 |
+| `RemoteAuthenticationFailureOutcome` | Rejected `event` with `reason`, `status`, and `failure` kind; no request data.                 |
+| `OnAuthOutcome`                      | Receives a `RemoteAuthenticationOutcome`; returns `void` or `Promise<void>`.                   |
+| `ForgeInvocationTokenPayload`        | Permissive Forge Invocation Token payload.                                                     |
+| `ForgeRemoteContext`                 | Verified FIT payload, verification metadata, and forwarded tokens.                             |
+| `ForgeRemoteContextVerification`     | Audience and optional issuer used for verification.                                            |
+| `ForgeRemoteContextForwardedTokens`  | Optional system and user forwarded token values.                                               |
+| `ForwardedForgeToken`                | Forwarded token object with `kind` and `token`.                                                |
+| `ForwardedForgeTokenKind`            | `"system"` or `"user"`.                                                                        |
+| `BuildForgeRemoteContextInput`       | Input for `buildForgeRemoteContext`.                                                           |
+| `JwtHeader`                          | Permissive JWT header object.                                                                  |
+| `JwtPayload`                         | Permissive JWT payload object.                                                                 |
+| `JwtToken`                           | Parsed JWT header, payload, and signature.                                                     |
+
+## Validating Forge Remote requests
+
+`createForgeRemoteRequestValidator(options)` prepares a Request-Boundary
+Validator from [Verification Options](#verification-options). Create it once,
+for example at startup: it throws a `TypeError` for invalid trust configuration.
+Call the returned function once per request with the framework's headers:
+
+```ts
+const validate = createForgeRemoteRequestValidator({ audience: trustedAppId });
+
+const result = await validate(request.headers);
+if (result.isErr()) {
+  const failure = result.error; // RemoteAuthenticationFailure
+  return send(failure.response.status, failure.response.body);
+}
+const { context } = result.value; // AuthenticatedForgeRemoteRequest
+```
+
+The headers are a `ForgeRemoteRequestHeaderRecord`. Names are matched
+case-insensitively, and the first of repeated values is used. Node, Express,
+and Fastify `headers` objects work as-is; for Fetch `Headers`, pass
+`Object.fromEntries(headers)`. The validator reads `authorization` and the
+forwarded token headers `x-forge-oauth-system` and `x-forge-oauth-user`, or
+the names given by `systemTokenHeader` and `userTokenHeader`. On success,
+`result.value` is `{ context, outcome: { event: "remote.auth.accepted" } }`.
+On failure, `result.error` is a [`RemoteAuthenticationFailure`](#authentication-failures).
+
+`validateForgeRemoteRequest({ headers, ...options })` is a one-shot wrapper: it
+creates a validator and calls it once. It returns the bare `ForgeRemoteContext`
+on success and a `RemoteAuthenticationFailure` on failure, and throws a
+`TypeError` for invalid trust configuration when called. Prefer the prepared
+validator on hot paths. `validateAuthHeader({ authorization, ...options })`
+checks only the Authorization header: it returns the verified FIT payload,
+without an outcome, or a `RemoteAuthenticationFailure`.
 
 ## Reading the Atlassian product API base URL
 
@@ -112,14 +152,17 @@ rather than logging the entire context.
 | `allowInsecureJwksUrl` | `boolean`                          | `false`                             | Allow plain HTTP for non-production key sets only.     |
 | `deriveAudience`       | `(payload) => string \| undefined` | `undefined`                         | Look up app ID in trusted configuration.               |
 | `maxTokenAge`          | `number`                           | `25`                                | Maximum age in seconds from `iat`.                     |
+| `systemTokenHeader`    | `string`                           | `x-forge-oauth-system`              | Forwarded system-token header (request validators).    |
+| `userTokenHeader`      | `string`                           | `x-forge-oauth-user`                | Forwarded user-token header (request validators).      |
 
 Remote verification [shares key stores by URL](../explanation/fit-jwt-verification.md#how-forges-public-key-is-selected) when `jwks` is omitted.
 
 Request-boundary validators require a trusted app ID from `audience` or, if
 omitted, `deriveAudience`. Both JWT `aud` and verified `app.id` must match that
 ID. Use the complete app ARI with a hyphenated UUID and no surrounding whitespace.
-The adapters throw on invalid explicit configuration at creation. Standalone
-validators reject their promises before parsing the token; invalid IDs returned
+`createForgeRemoteRequestValidator` and the adapters throw a `TypeError` on
+invalid explicit configuration at creation. `validateAuthHeader` and
+`validateForgeRemoteRequest` throw it when called, before parsing the token; invalid IDs returned
 by `deriveAudience` are configuration errors when the lookup runs. No trusted
 configuration match still means 401, not a token-derived fallback. See
 [App binding required by Forge](../explanation/fit-jwt-verification.md#app-binding-required-by-forge).
@@ -139,7 +182,8 @@ and the Express and Fastify adapters accept two optional settings:
 Omitting a list leaves that claim unrestricted; an empty list denies all
 invocations. When both lists are set, both must match. These checks run after
 signature verification. A missing, non-string, or unlisted claim for a
-configured list returns the existing 401 claims-not-permitted failure.
+configured list returns a 401 `forge-environment-not-allowed` or
+`forge-installation-not-allowed` failure.
 
 On success, both claims remain available in the verified `context.fit` payload
 at the paths above, including when neither list is set. The payload is
@@ -155,9 +199,10 @@ verification and the configured app, environment, and installation checks.
 
 Atomically check and record the `jti` in a store shared by all instances serving
 that app, retaining it until `expiresAt`. Return `true` for first use or `false`
-for reuse, synchronously or asynchronously. Reuse returns the existing 401
-claims-not-permitted response. A throw or rejected promise fails closed with a
-500 response; callback errors are not sent to clients. If the callback is
+for reuse, synchronously or asynchronously. Reuse, or a verified FIT without a
+usable `jti` or `exp`, returns a 401 `replayed-forge-invocation-token` failure.
+A throw or rejected promise fails closed with a 500
+`unexpected-verification-failure`; callback errors are not sent to clients. If the callback is
 omitted, no replay check is performed. The library owns no replay storage,
 and the low-level JWT helpers do not call the hook.
 
@@ -218,32 +263,67 @@ use the resolver or URL explicitly given to them.
 
 ## Authentication Failures
 
-`toHttpAuthFailureResponse`, the Express middleware, and the Fastify hook
-return the same `401` body for all authentication rejections: title
-`Unauthorized` and detail `Forge Remote authentication failed`. Do not send a
-validator's `result.error` directly to a client. Pass it to
-`createRemoteAuthRejectedRecord` and emit the record with your application
-logger; its `problem.detail` retains the specific reason. See
-[Debug Forge Invocation Token Validation](../how-to-guides/debug-forge-invocation-token-validation.md).
+Every Request-Boundary Validator (`createForgeRemoteRequestValidator`,
+`validateForgeRemoteRequest`, and `validateAuthHeader`) returns a
+`RemoteAuthenticationFailure` on its error side, and the Express middleware and
+Fastify hook use the same value. It is the single description of why
+authentication did not succeed:
 
-| Condition                                                      | Status |
-| -------------------------------------------------------------- | ------ |
-| Missing or malformed Authorization header                      | `401`  |
-| Malformed Forge Invocation Token                               | `401`  |
-| Unsupported FIT signing algorithm                              | `401`  |
-| Missing FIT key ID                                             | `401`  |
-| Unknown FIT signing key                                        | `401`  |
-| Invalid FIT signature                                          | `401`  |
-| Expired FIT                                                    | `401`  |
-| Forbidden FIT claims                                           | `401`  |
-| Missing expected audience                                      | `401`  |
-| Unexpected verification or replay callback failure             | `500`  |
-| JWKS retrieval failure (network, timeout, or invalid response) | `502`  |
+| Field      | Type                                                  | Description                                                                            |
+| ---------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `kind`     | `RemoteAuthenticationFailureKind`                     | Stable failure name; branch on this, not on message text.                              |
+| `problem`  | `ProblemDetails`                                      | Diagnostic Problem Details with the specific `detail`. Log it; never send it.          |
+| `response` | `{ status: 401 \| 500 \| 502; body: ProblemDetails }` | HTTP Auth Failure Mapping. Safe to send; every `401` shares one generic body.          |
+| `outcome`  | `RemoteAuthenticationFailureOutcome`                  | The [Remote Authentication Outcome](#remote-authentication-outcomes) for this failure. |
+
+Send only `failure.response`. Every `401` body has title `Unauthorized` and
+detail `Forge Remote authentication failed`; `500` and `502` bodies are the
+corresponding generic Problem Details. To diagnose, pass `failure.problem` to
+`createRemoteAuthRejectedRecord` and emit the record with your application
+logger; its `problem.detail` retains the specific reason below. See
+[Debug Forge Invocation Token Validation](../how-to-guides/debug-forge-invocation-token-validation.md)
+and [ADR 0055](../adr/0055-request-boundary-validators-return-remote-authentication-failures.md).
+
+| `kind`                                         | Status | Outcome `reason`           | Diagnostic `problem.detail`                                    | When                                                                    |
+| ---------------------------------------------- | ------ | -------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `missing-or-malformed-authorization`           | `401`  | `authentication-rejected`  | `Missing or malformed Authorization header`                    | No `Authorization: Bearer <token>` header.                              |
+| `malformed-forge-invocation-token`             | `401`  | `authentication-rejected`  | `Forge Invocation Token is not a well-formed JWT`              | The token is not a parseable compact JWT.                               |
+| `unsupported-forge-invocation-token-algorithm` | `401`  | `authentication-rejected`  | `Forge Invocation Token uses an unsupported signing algorithm` | Header `alg` is not `RS256`.                                            |
+| `missing-forge-invocation-token-key-id`        | `401`  | `authentication-rejected`  | `Forge Invocation Token is missing a key ID`                   | Header `kid` is missing or empty.                                       |
+| `missing-expected-audience`                    | `401`  | `authentication-rejected`  | `Unable to determine the expected audience`                    | Neither `audience` nor `deriveAudience` supplies a trusted app ID.      |
+| `isolated-cloud-label-not-allowed`             | `401`  | `authentication-rejected`  | `Forge Invocation Token Isolated Cloud label is not allowed`   | `icLabel` is invalid or not in `isolatedCloud.allowedLabels`.           |
+| `unknown-forge-invocation-token-key`           | `401`  | `authentication-rejected`  | `Forge Invocation Token signing key is unknown`                | No JWKS key matches the token.                                          |
+| `invalid-forge-invocation-token-signature`     | `401`  | `authentication-rejected`  | `Forge Invocation Token signature is invalid`                  | Signature verification failed.                                          |
+| `expired-forge-invocation-token`               | `401`  | `authentication-rejected`  | `Forge Invocation Token has expired`                           | `exp` has passed.                                                       |
+| `forbidden-forge-invocation-token-claims`      | `401`  | `authentication-rejected`  | `Forge Invocation Token claims are not permitted`              | Another JOSE claim check failed, for example the issuer.                |
+| `untrusted-forge-app`                          | `401`  | `authentication-rejected`  | `Forge Invocation Token was issued for a different Forge app`  | `aud` or `app.id` names another app.                                    |
+| `forge-environment-not-allowed`                | `401`  | `authentication-rejected`  | `Forge Invocation Token environment is not allowed`            | `app.environment.type` is not in `allowedEnvironmentTypes`.             |
+| `forge-installation-not-allowed`               | `401`  | `authentication-rejected`  | `Forge Invocation Token installation is not allowed`           | `app.installationId` is not in `allowedInstallationIds`.                |
+| `replayed-forge-invocation-token`              | `401`  | `authentication-rejected`  | `Forge Invocation Token failed the replay check`               | `checkReplay` reported reuse, or `jti`/`exp` is missing when it is set. |
+| `forge-invocation-token-rejected`              | `401`  | `authentication-rejected`  | `Forge Invocation Token verification failed`                   | Any other token rejection.                                              |
+| `verification-infrastructure-failure`          | `502`  | `verification-unavailable` | `Forge Invocation Token verification could not complete`       | JWKS retrieval failed (network, timeout, or invalid response).          |
+| `unexpected-verification-failure`              | `500`  | `verification-failed`      | `Forge Invocation Token verification failed unexpectedly`      | Any other error, including a throwing `checkReplay` callback.           |
 
 For an injected `jwks` resolver, use JOSE's `JWKSTimeout` or `JWKSInvalid`
 when applicable. Untyped resolver failures return `500`, not `502`; the
 built-in `createJwksKeyStore` identifies network and HTTP response failures
 at the fetch boundary. Use application-owned logging to diagnose `500`s.
+
+### Remote Authentication Outcomes
+
+A `RemoteAuthenticationOutcome` is the observer-safe summary of how
+authenticating one request ended. It is `{ event: "remote.auth.accepted" }` or
+a `RemoteAuthenticationFailureOutcome`:
+
+| Field     | Value                                                                                 |
+| --------- | ------------------------------------------------------------------------------------- |
+| `event`   | `"remote.auth.rejected"`                                                              |
+| `reason`  | `"authentication-rejected"`, `"verification-unavailable"`, or `"verification-failed"` |
+| `status`  | `401`, `502`, or `500`, matching `reason`                                             |
+| `failure` | The `RemoteAuthenticationFailureKind`                                                 |
+
+Outcomes never carry request data, claims, tokens, or exception messages. See
+[ADR 0056](../adr/0056-every-forge-remote-request-has-one-authentication-outcome.md).
 
 ## Invocation Exports
 
@@ -365,19 +445,21 @@ this reply on a parser failure.
 | `forgeRemoteServerCallContextBuilder()` | function | Sets the A2A tenant from the authenticated FIT's `context.cloudId`. |
 
 Pass `onAuthOutcome` to observe Express FIT verification without parsing the
-HTTP response or re-verifying the token. The callback receives exactly one of:
+HTTP response or re-verifying the token. The callback receives exactly one
+[`RemoteAuthenticationOutcome`](#remote-authentication-outcomes) per request:
 
 | `event`                | `reason`                   | `status` |
 | ---------------------- | -------------------------- | -------- |
 | `remote.auth.accepted` | —                          | —        |
 | `remote.auth.rejected` | `authentication-rejected`  | `401`    |
 | `remote.auth.rejected` | `verification-unavailable` | `502`    |
+| `remote.auth.rejected` | `verification-failed`      | `500`    |
 
 On acceptance the middleware calls the observer after attaching verified
-context and before calling `next`. On a classified rejection it calls the
-observer before sending the unchanged failure response. Unexpected `500`
-verification failures do not emit an outcome. No request data, credentials,
-claims, or error details are included. The middleware does not await the
+context and before calling `next`. On any failure, including an unexpected
+`500`, it calls the observer with `failure.outcome` before sending
+`failure.response`. Rejected outcomes name the failure kind in `failure`; no
+request data, credentials, claims, or error details are included. The middleware does not await the
 observer or propagate a throw or rejected promise from it.
 
 `forgeRemoteUserBuilder` uses the verified FIT's `principal` (the invoking
@@ -440,7 +522,7 @@ app.use(
 
 Fastify's `onAuthOutcome` uses the same [outcome contract as Express](#express-exports).
 The hook notifies after attaching verified context and before the protected
-handler runs, or before sending a classified rejection. The observer is not
+handler runs, or before sending any failure response, including a `500`. The observer is not
 awaited, and a throw or rejected promise does not change request handling.
 For example, to send these events to Fastify's existing logger:
 

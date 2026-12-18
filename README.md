@@ -30,27 +30,33 @@ examples, `configuredForgeAppId` is the app ID from trusted server settings,
 not from the incoming token:
 
 ```ts
-import {
-  toHttpAuthFailureResponse,
-  validateForgeRemoteRequest,
-} from "@forge-ahead/remote";
+import { createForgeRemoteRequestValidator } from "@forge-ahead/remote";
+import { createRemoteAuthRejectedRecord } from "@forge-ahead/remote/logging";
 
-const result = await validateForgeRemoteRequest({
+// Create once at startup; invalid trust configuration throws a TypeError here.
+const validate = createForgeRemoteRequestValidator({
   audience: configuredForgeAppId,
-  headers: {
-    authorization: request.headers.authorization,
-    appSystemToken: request.headers["x-forge-oauth-system"],
-    appUserToken: request.headers["x-forge-oauth-user"],
-  },
 });
 
+// Per request: pass the framework's headers as-is (Node or Express
+// `req.headers`, or `Object.fromEntries(headers)` for Fetch `Headers`).
+const result = await validate(request.headers);
+
 if (result.isErr()) {
-  const { status, body } = toHttpAuthFailureResponse(result.error);
-  return sendResponse(status, body);
+  const failure = result.error;
+  logger.warn(createRemoteAuthRejectedRecord({ problem: failure.problem }));
+  return sendResponse(failure.response.status, failure.response.body);
 }
 
-const context = result.value;
+const { context } = result.value;
 ```
+
+`failure.problem` carries the specific diagnostic detail: log it, never send
+it. `failure.response` is safe to send; every `401` shares one generic body.
+Header names are matched case-insensitively and default to `authorization`,
+`x-forge-oauth-system`, and `x-forge-oauth-user`. For a one-off check,
+`validateForgeRemoteRequest({ headers, ...options })` creates and calls a
+validator once and returns `Result<ForgeRemoteContext, RemoteAuthenticationFailure>`.
 
 Authenticate Fastify routes with the Fastify subpath. The hook attaches
 `request.forgeRemoteContext` only after successful authentication; route handlers
@@ -103,8 +109,9 @@ app.post(
 ## Capabilities
 
 - Forge Remote authentication: `@forge-ahead/remote` verifies Forge
-  Invocation Tokens, builds `ForgeRemoteContext`, and maps auth failures to
-  HTTP-shaped data.
+  Invocation Tokens, builds `ForgeRemoteContext`, and returns each
+  Remote Authentication Failure with its diagnostic Problem Details, a
+  safe-to-send HTTP response, and a Remote Authentication Outcome.
 - JWT inspection: `@forge-ahead/remote/jwt` parses and inspects JWT structure
   without `jose` or network access.
 - Verified context modeling: `@forge-ahead/remote/context` builds pure

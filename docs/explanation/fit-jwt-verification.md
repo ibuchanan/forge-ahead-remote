@@ -74,7 +74,7 @@ The FIT header's `kid` value is the key identifier:
 it tells the resolver which published public key to try.
 The request validators require a non-empty `kid`.
 
-The standalone validators and the Express and Fastify adapters share a remote
+The request validators and the Express and Fastify adapters share a remote
 key store per resolved JWKS URL (including the default) within the loaded
 package instance. A caller-supplied `jwks` resolver takes precedence and controls
 its own caching. Calling `createJwksKeyStore()` directly still creates a fresh
@@ -137,16 +137,28 @@ must still be rejected.
 
 ## Why the failures are different
 
+Every failed verification at the request boundary produces one
+Remote Authentication Failure with a stable, named `kind`.
+That one value carries
+the diagnostic Problem Details (`problem`),
+the HTTP Auth Failure Mapping (`response`),
+and the Remote Authentication Outcome (`outcome`),
+so the log record, the client response, and observers cannot disagree.
+
 A `401` means the request could not be authenticated. The HTTP response is
-intentionally generic. The rejected-authentication log record preserves safe
-distinctions between a malformed token,
+intentionally generic: every `401` shares one body. The kind and
+`problem.detail`, which belong in logs only, preserve safe distinctions
+between a malformed token,
 an unsupported algorithm,
 a missing key ID,
 an unknown key,
 an invalid signature,
 an expired token,
-and forbidden claims.
-The response deliberately does not include
+a token for another app,
+a disallowed environment, installation, or Isolated Cloud label,
+a replayed token,
+and other forbidden claims.
+Neither the response nor the outcome includes
 the FIT,
 its claims,
 or key material.
@@ -154,7 +166,11 @@ or key material.
 A `502` means JWKS retrieval failed, for example because the remote could not
 reach the configured URL or received an invalid key set. A `500` instead means
 verification failed unexpectedly, for example because the replay callback
-threw. Both fail closed without exposing the underlying error to clients.
+threw. Both fail closed without exposing the underlying error to clients, and
+both still produce an outcome, so observers see exactly one outcome for every
+request. See
+[ADR 0055](../adr/0055-request-boundary-validators-return-remote-authentication-failures.md)
+and [ADR 0056](../adr/0056-every-forge-remote-request-has-one-authentication-outcome.md).
 
 For operational diagnosis,
 see [Debug Forge Invocation Token validation](../how-to-guides/debug-forge-invocation-token-validation.md).

@@ -29,7 +29,11 @@ The package owns repeatable protocol and validation work:
 
 - verifying a Forge Invocation Token (FIT),
   including its signature and expected claims;
-- returning a verified Forge Remote Context or safe Problem Details;
+- returning a verified Forge Remote Context
+  or a Remote Authentication Failure,
+  which carries diagnostic Problem Details,
+  a safe-to-send HTTP response,
+  and a Remote Authentication Outcome;
 - carrying forwarded Forge OAuth tokens as opaque values; and
 - validating a Remote Invocation Contract
   and Agent2Agent (A2A) or Rovo protocol values.
@@ -42,10 +46,14 @@ but the package does not treat it as a source of identity or authorization.
 ## What the application owns
 
 The application sits at the I/O boundary.
-It reads framework-specific request objects,
-calls this package with the relevant values,
-sends HTTP responses,
+It creates a Request-Boundary Validator once
+with `createForgeRemoteRequestValidator` and its Verification Options,
+calls it per request with the framework's header record,
+sends the failure's `response` as the HTTP response,
+logs the failure's `problem` with its own logger,
 and decides what the verified context means for its route.
+The package returns these values;
+it never writes the response or the log itself.
 
 That includes application authorization.
 A verified FIT establishes
@@ -103,5 +111,7 @@ The architectural decisions behind this split are recorded in
 [`0010`](../adr/0010-keep-core-sans-io-and-framework-neutral.md),
 [`0036`](../adr/0036-remote-invocation-contract-validation-is-incoming-only.md),
 [`0040`](../adr/0040-isolate-zod-to-the-a2a-subpath.md),
-[`0041`](../adr/0041-separate-rovo-agent-connector-layer-from-a2a.md), and
-[`0051`](../adr/0051-use-separate-a2a-and-rovo-subpaths.md).
+[`0041`](../adr/0041-separate-rovo-agent-connector-layer-from-a2a.md),
+[`0051`](../adr/0051-use-separate-a2a-and-rovo-subpaths.md),
+[`0055`](../adr/0055-request-boundary-validators-return-remote-authentication-failures.md), and
+[`0056`](../adr/0056-every-forge-remote-request-has-one-authentication-outcome.md).

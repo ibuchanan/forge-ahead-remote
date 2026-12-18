@@ -207,9 +207,11 @@ decision that the token itself is invalid.
 _Avoid_: invalid token, auth rejection, caller unauthorized
 
 **HTTP Auth Failure Mapping**:
-A framework-neutral conversion from Remote Authentication Problem Details to an
-HTTP status and response body. It is data-only and does not install route
-middleware or mutate framework request objects.
+The caller-safe HTTP status and response body that follow from a Remote
+Authentication Failure, so every rejection shares one generic body while the
+specific reason stays in the diagnostic Problem Details. It is part of the
+failure rather than a separate step, and it is data-only: it does not install
+route middleware or mutate framework request objects.
 _Avoid_: Express middleware, framework adapter, response sender
 
 **Sans-IO Remote Core**:
@@ -311,9 +313,10 @@ JWKS fetch helpers.
 _Avoid_: public JWKS fetcher, raw key set API, per-request fetch, transport abstraction
 
 **Request-Boundary Validator**:
-A helper that turns request authentication failures into structured
-`Result<..., ProblemDetails>` values. It owns auth failure classification for
-callers that are handling inbound Forge Remote requests.
+The helper that owns the whole decision of whether an inbound Forge Remote
+request is authenticated. It either yields the Forge Remote Context or a Remote
+Authentication Failure; it never throws for a request it can classify. It is
+usually prepared once from Verification Options and then applied per request.
 _Avoid_: low-level verifier, jose wrapper, thrown auth error
 
 **Forge Remote Request Validation Input**:
