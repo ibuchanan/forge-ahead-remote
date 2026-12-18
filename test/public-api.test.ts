@@ -28,6 +28,7 @@ describe("public API surface", () => {
         "ATLASSIAN_FORGE_JWKS_URL",
         "JwtParseError",
         "buildForgeRemoteContext",
+        "createForgeRemoteRequestValidator",
         "createJwksKeyStore",
         "extractCloudId",
         "getForgeApiBaseUrl",

@@ -1,4 +1,5 @@
 import {
+  err,
   type ProblemDetails,
   type Result,
   StandardError,
@@ -6,12 +7,18 @@ import {
 import * as jose from "jose";
 import { JwtParseError } from "./jwt";
 
-type RemoteAuthenticationFailureReason =
+/** The named kind of a Remote Authentication Failure. */
+export type RemoteAuthenticationFailureKind =
   | "unsupported-forge-invocation-token-algorithm"
   | "missing-forge-invocation-token-key-id"
   | "unknown-forge-invocation-token-key"
   | "expired-forge-invocation-token"
   | "forbidden-forge-invocation-token-claims"
+  | "untrusted-forge-app"
+  | "forge-environment-not-allowed"
+  | "forge-installation-not-allowed"
+  | "isolated-cloud-label-not-allowed"
+  | "replayed-forge-invocation-token"
   | "invalid-forge-invocation-token-signature"
   | "missing-or-malformed-authorization"
   | "malformed-forge-invocation-token"
@@ -19,6 +26,35 @@ type RemoteAuthenticationFailureReason =
   | "forge-invocation-token-rejected"
   | "verification-infrastructure-failure"
   | "unexpected-verification-failure";
+
+/** The observer-safe outcome of a failed Forge Remote request authentication. */
+export interface RemoteAuthenticationFailureOutcome {
+  event: "remote.auth.rejected";
+  reason:
+    | "authentication-rejected"
+    | "verification-unavailable"
+    | "verification-failed";
+  status: 401 | 500 | 502;
+  failure: RemoteAuthenticationFailureKind;
+}
+
+/** Every authenticated or failed Forge Remote request has exactly one. */
+export type RemoteAuthenticationOutcome =
+  { event: "remote.auth.accepted" } | RemoteAuthenticationFailureOutcome;
+
+/**
+ * The single description of why authenticating a Forge Remote request did not
+ * succeed, carrying its diagnostic Problem Details, the caller-facing HTTP
+ * response, and the Remote Authentication Outcome.
+ */
+export interface RemoteAuthenticationFailure {
+  kind: RemoteAuthenticationFailureKind;
+  /** Diagnostic Problem Details with the specific detail. Log; don't send. */
+  problem: ProblemDetails;
+  /** Safe to send: rejections share one generic 401 body. */
+  response: { status: 401 | 500 | 502; body: ProblemDetails };
+  outcome: RemoteAuthenticationFailureOutcome;
+}
 
 export class JwksRetrievalError extends Error {}
 
@@ -45,7 +81,7 @@ function isAuthRejection(error: unknown): boolean {
 }
 
 function toProblemStatus(
-  reason: RemoteAuthenticationFailureReason,
+  reason: RemoteAuthenticationFailureKind,
 ): 401 | 500 | 502 {
   switch (reason) {
     case "verification-infrastructure-failure":
@@ -57,7 +93,7 @@ function toProblemStatus(
   }
 }
 
-function toProblemMessage(reason: RemoteAuthenticationFailureReason): string {
+function toProblemMessage(reason: RemoteAuthenticationFailureKind): string {
   switch (reason) {
     case "unsupported-forge-invocation-token-algorithm":
       return "Forge Invocation Token uses an unsupported signing algorithm";
@@ -68,6 +104,11 @@ function toProblemMessage(reason: RemoteAuthenticationFailureReason): string {
     case "expired-forge-invocation-token":
       return "Forge Invocation Token has expired";
     case "forbidden-forge-invocation-token-claims":
+    case "untrusted-forge-app":
+    case "forge-environment-not-allowed":
+    case "forge-installation-not-allowed":
+    case "isolated-cloud-label-not-allowed":
+    case "replayed-forge-invocation-token":
       return "Forge Invocation Token claims are not permitted";
     case "invalid-forge-invocation-token-signature":
       return "Forge Invocation Token signature is invalid";
@@ -86,17 +127,52 @@ function toProblemMessage(reason: RemoteAuthenticationFailureReason): string {
   }
 }
 
+const GENERIC_AUTHENTICATION_REJECTED_BODY: ProblemDetails = {
+  type: "https://httpstatuses.io/401",
+  title: "Unauthorized",
+  status: 401,
+  detail: "Forge Remote authentication failed",
+};
+
+function toOutcomeReason(
+  status: 401 | 500 | 502,
+): RemoteAuthenticationFailureOutcome["reason"] {
+  switch (status) {
+    case 401:
+      return "authentication-rejected";
+    case 502:
+      return "verification-unavailable";
+    case 500:
+      return "verification-failed";
+  }
+}
+
 function remoteAuthenticationFailure(
-  reason: RemoteAuthenticationFailureReason,
-): Result<never, ProblemDetails> {
-  return StandardError.getOrDefault(toProblemStatus(reason)).error(
-    toProblemMessage(reason),
-  );
+  kind: RemoteAuthenticationFailureKind,
+): Result<never, RemoteAuthenticationFailure> {
+  const status = toProblemStatus(kind);
+  const problem = StandardError.getOrDefault(status)
+    .error(toProblemMessage(kind))
+    ._unsafeUnwrapErr();
+  return err({
+    kind,
+    problem,
+    response: {
+      status,
+      body: status === 401 ? GENERIC_AUTHENTICATION_REJECTED_BODY : problem,
+    },
+    outcome: {
+      event: "remote.auth.rejected",
+      reason: toOutcomeReason(status),
+      status,
+      failure: kind,
+    },
+  });
 }
 
 export function unsupportedForgeInvocationTokenAlgorithm(): Result<
   never,
-  ProblemDetails
+  RemoteAuthenticationFailure
 > {
   return remoteAuthenticationFailure(
     "unsupported-forge-invocation-token-algorithm",
@@ -105,40 +181,84 @@ export function unsupportedForgeInvocationTokenAlgorithm(): Result<
 
 export function missingForgeInvocationTokenKeyId(): Result<
   never,
-  ProblemDetails
+  RemoteAuthenticationFailure
 > {
   return remoteAuthenticationFailure("missing-forge-invocation-token-key-id");
 }
 
 export function missingOrMalformedAuthorization(): Result<
   never,
-  ProblemDetails
+  RemoteAuthenticationFailure
 > {
   return remoteAuthenticationFailure("missing-or-malformed-authorization");
 }
 
-export function malformedForgeInvocationToken(): Result<never, ProblemDetails> {
+export function malformedForgeInvocationToken(): Result<
+  never,
+  RemoteAuthenticationFailure
+> {
   return remoteAuthenticationFailure("malformed-forge-invocation-token");
 }
 
-export function missingExpectedAudience(): Result<never, ProblemDetails> {
+export function missingExpectedAudience(): Result<
+  never,
+  RemoteAuthenticationFailure
+> {
   return remoteAuthenticationFailure("missing-expected-audience");
 }
 
 export function forbiddenForgeInvocationTokenClaims(): Result<
   never,
-  ProblemDetails
+  RemoteAuthenticationFailure
 > {
   return remoteAuthenticationFailure("forbidden-forge-invocation-token-claims");
 }
 
-export function unexpectedVerificationFailure(): Result<never, ProblemDetails> {
+export function untrustedForgeApp(): Result<
+  never,
+  RemoteAuthenticationFailure
+> {
+  return remoteAuthenticationFailure("untrusted-forge-app");
+}
+
+export function forgeEnvironmentNotAllowed(): Result<
+  never,
+  RemoteAuthenticationFailure
+> {
+  return remoteAuthenticationFailure("forge-environment-not-allowed");
+}
+
+export function forgeInstallationNotAllowed(): Result<
+  never,
+  RemoteAuthenticationFailure
+> {
+  return remoteAuthenticationFailure("forge-installation-not-allowed");
+}
+
+export function isolatedCloudLabelNotAllowed(): Result<
+  never,
+  RemoteAuthenticationFailure
+> {
+  return remoteAuthenticationFailure("isolated-cloud-label-not-allowed");
+}
+
+export function replayedForgeInvocationToken(): Result<
+  never,
+  RemoteAuthenticationFailure
+> {
+  return remoteAuthenticationFailure("replayed-forge-invocation-token");
+}
+
+export function unexpectedVerificationFailure(): Result<
+  never,
+  RemoteAuthenticationFailure
+> {
   return remoteAuthenticationFailure("unexpected-verification-failure");
 }
 
 export function verificationFailureFromError(
   error: unknown,
-): Result<never, ProblemDetails> {
+): Result<never, RemoteAuthenticationFailure> {
   if (
     error instanceof jose.errors.JWTExpired ||
     (error instanceof jose.errors.JWTClaimValidationFailed &&

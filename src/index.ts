@@ -1,3 +1,9 @@
+export type {
+  RemoteAuthenticationFailure,
+  RemoteAuthenticationFailureKind,
+  RemoteAuthenticationFailureOutcome,
+  RemoteAuthenticationOutcome,
+} from "./auth-failure";
 export type { ForgeRemoteAuthOutcome, OnAuthOutcome } from "./auth-outcome";
 export { extractCloudId } from "./cloud-id";
 export type {
@@ -18,8 +24,12 @@ export {
   parseJwt,
 } from "./jwt";
 export type {
+  AuthenticatedForgeRemoteRequest,
   CreateJwksKeyStoreOptions,
+  ForgeRemoteRequestHeaderRecord,
   ForgeRemoteRequestHeaders,
+  ForgeRemoteRequestValidator,
+  ForgeRemoteRequestValidatorOptions,
   HttpAuthFailureResponse,
   ValidateAuthHeaderInput,
   ValidateAuthHeaderOptions,
@@ -28,6 +38,7 @@ export type {
 } from "./verify";
 export {
   ATLASSIAN_FORGE_JWKS_URL,
+  createForgeRemoteRequestValidator,
   createJwksKeyStore,
   toHttpAuthFailureResponse,
   validateAuthHeader,

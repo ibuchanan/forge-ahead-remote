@@ -1,14 +1,20 @@
 import { err, ok, type ProblemDetails, type Result } from "@forge-ahead/errors";
 import * as jose from "jose";
 import {
-  forbiddenForgeInvocationTokenClaims,
+  forgeEnvironmentNotAllowed,
+  forgeInstallationNotAllowed,
+  isolatedCloudLabelNotAllowed,
+  JwksRetrievalError,
   malformedForgeInvocationToken,
   missingForgeInvocationTokenKeyId,
   missingOrMalformedAuthorization,
-  unsupportedForgeInvocationTokenAlgorithm,
-  verificationFailureFromError,
-  JwksRetrievalError,
+  type RemoteAuthenticationFailure,
+  type RemoteAuthenticationOutcome,
+  replayedForgeInvocationToken,
   unexpectedVerificationFailure,
+  unsupportedForgeInvocationTokenAlgorithm,
+  untrustedForgeApp,
+  verificationFailureFromError,
 } from "./auth-failure";
 import {
   buildForgeRemoteContext,
@@ -203,7 +209,7 @@ interface VerifiedForgeInvocationToken {
 async function verifyForgeInvocationTokenFromAuthorization(
   authorization: string | undefined,
   options: ValidateAuthHeaderOptions,
-): Promise<Result<VerifiedForgeInvocationToken, ProblemDetails>> {
+): Promise<Result<VerifiedForgeInvocationToken, RemoteAuthenticationFailure>> {
   const jwks = validateAuthConfiguration(options);
   const token = extractBearerToken(authorization);
   if (token === undefined) {
@@ -244,7 +250,7 @@ async function verifyForgeInvocationTokenFromAuthorization(
       !IC_LABEL_PATTERN.test(icLabel) ||
       !isolatedCloud?.allowedLabels.includes(icLabel)
     ) {
-      return forbiddenForgeInvocationTokenClaims();
+      return isolatedCloudLabelNotAllowed();
     }
     selectedJwks = resolveKeyStore({
       jwksUrl: isolatedCloud.jwksUrlTemplate.replaceAll(
@@ -263,7 +269,7 @@ async function verifyForgeInvocationTokenFromAuthorization(
       maxTokenAge: options.maxTokenAge,
     });
     if (resolveAppId(payload) !== audience) {
-      return forbiddenForgeInvocationTokenClaims();
+      return untrustedForgeApp();
     }
     const app = payload.app as Record<string, unknown>;
     const environment = app.environment;
@@ -278,14 +284,14 @@ async function verifyForgeInvocationTokenFromAuthorization(
       (typeof environmentType !== "string" ||
         !options.allowedEnvironmentTypes.includes(environmentType))
     ) {
-      return forbiddenForgeInvocationTokenClaims();
+      return forgeEnvironmentNotAllowed();
     }
     if (
       options.allowedInstallationIds !== undefined &&
       (typeof app.installationId !== "string" ||
         !options.allowedInstallationIds.includes(app.installationId))
     ) {
-      return forbiddenForgeInvocationTokenClaims();
+      return forgeInstallationNotAllowed();
     }
     if (options.checkReplay !== undefined) {
       const { jti, exp } = payload;
@@ -295,11 +301,11 @@ async function verifyForgeInvocationTokenFromAuthorization(
         typeof exp !== "number" ||
         !Number.isFinite(exp)
       ) {
-        return forbiddenForgeInvocationTokenClaims();
+        return replayedForgeInvocationToken();
       }
       try {
         if ((await options.checkReplay(jti, exp)) !== true) {
-          return forbiddenForgeInvocationTokenClaims();
+          return replayedForgeInvocationToken();
         }
       } catch {
         return unexpectedVerificationFailure();
@@ -322,7 +328,9 @@ export async function validateAuthHeader(
     input.authorization,
     input,
   );
-  return result.map((verified) => verified.payload);
+  return result
+    .map((verified) => verified.payload)
+    .mapErr((failure) => failure.problem);
 }
 
 export interface ForgeRemoteRequestHeaders {
@@ -343,14 +351,88 @@ export async function validateForgeRemoteRequest(
     input.headers.authorization,
     input,
   );
-  return result.map((verified) =>
-    buildForgeRemoteContext({
-      fit: verified.payload,
-      verification: { audience: verified.audience, issuer: verified.issuer },
-      forwardedSystemToken: input.headers.appSystemToken,
-      forwardedUserToken: input.headers.appUserToken,
-    }),
-  );
+  return result
+    .map((verified) =>
+      buildForgeRemoteContext({
+        fit: verified.payload,
+        verification: { audience: verified.audience, issuer: verified.issuer },
+        forwardedSystemToken: input.headers.appSystemToken,
+        forwardedUserToken: input.headers.appUserToken,
+      }),
+    )
+    .mapErr((failure) => failure.problem);
+}
+
+/** Framework-neutral inbound request headers. */
+export type ForgeRemoteRequestHeaderRecord = Readonly<
+  Record<string, string | readonly string[] | undefined>
+>;
+
+export interface AuthenticatedForgeRemoteRequest {
+  context: ForgeRemoteContext;
+  outcome: Extract<
+    RemoteAuthenticationOutcome,
+    { event: "remote.auth.accepted" }
+  >;
+}
+
+export type ForgeRemoteRequestValidator = (
+  headers: ForgeRemoteRequestHeaderRecord,
+) => Promise<
+  Result<AuthenticatedForgeRemoteRequest, RemoteAuthenticationFailure>
+>;
+
+export interface ForgeRemoteRequestValidatorOptions
+  extends ValidateAuthHeaderOptions {
+  /** Header name for the forwarded Forge system token. */
+  systemTokenHeader?: string;
+  /** Header name for the forwarded Forge user token. */
+  userTokenHeader?: string;
+}
+
+const DEFAULT_SYSTEM_TOKEN_HEADER = "x-forge-oauth-system";
+const DEFAULT_USER_TOKEN_HEADER = "x-forge-oauth-user";
+
+/** Read a header case-insensitively, taking the first of repeated values. */
+function readHeader(
+  headers: ForgeRemoteRequestHeaderRecord,
+  name: string,
+): string | undefined {
+  const wanted = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === wanted) {
+      return typeof value === "string" ? value : value?.[0];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Prepare a validator for inbound Forge Remote requests from Verification
+ * Options. Call the returned function once per request with its headers.
+ */
+export function createForgeRemoteRequestValidator(
+  options: ForgeRemoteRequestValidatorOptions,
+): ForgeRemoteRequestValidator {
+  validateAuthConfiguration(options);
+  const systemTokenHeader =
+    options.systemTokenHeader ?? DEFAULT_SYSTEM_TOKEN_HEADER;
+  const userTokenHeader = options.userTokenHeader ?? DEFAULT_USER_TOKEN_HEADER;
+  return async (headers) => {
+    const result = await verifyForgeInvocationTokenFromAuthorization(
+      readHeader(headers, "authorization"),
+      options,
+    );
+    return result.map((verified) => ({
+      context: buildForgeRemoteContext({
+        fit: verified.payload,
+        verification: { audience: verified.audience, issuer: verified.issuer },
+        forwardedSystemToken: readHeader(headers, systemTokenHeader),
+        forwardedUserToken: readHeader(headers, userTokenHeader),
+      }),
+      outcome: { event: "remote.auth.accepted" as const },
+    }));
+  };
 }
 
 export interface HttpAuthFailureResponse {

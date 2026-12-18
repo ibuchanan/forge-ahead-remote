@@ -78,7 +78,9 @@ describe("selectExpectedForgeInvocationClaims", () => {
       const result = selectExpectedForgeInvocationClaims({ unverifiedPayload });
 
       expect(result.isErr()).toBe(true);
-      expect(result._unsafeUnwrapErr()).toEqual(
+      const failure = result._unsafeUnwrapErr();
+      expect(failure.kind).toBe("missing-expected-audience");
+      expect(failure.problem).toEqual(
         expect.objectContaining({
           status: 401,
           detail: "Unable to determine the expected audience",

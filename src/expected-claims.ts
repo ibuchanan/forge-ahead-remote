@@ -1,5 +1,8 @@
-import { ok, type ProblemDetails, type Result } from "@forge-ahead/errors";
-import { missingExpectedAudience } from "./auth-failure";
+import { ok, type Result } from "@forge-ahead/errors";
+import {
+  missingExpectedAudience,
+  type RemoteAuthenticationFailure,
+} from "./auth-failure";
 import type { ForgeInvocationTokenPayload } from "./context";
 
 export const FORGE_INVOCATION_TOKEN_ISSUER = "forge/invocation-token";
@@ -53,7 +56,7 @@ function selectAudience(
 
 export function selectExpectedForgeInvocationClaims(
   input: SelectExpectedForgeInvocationClaimsInput,
-): Result<ExpectedForgeInvocationClaims, ProblemDetails> {
+): Result<ExpectedForgeInvocationClaims, RemoteAuthenticationFailure> {
   const audience = selectAudience(input);
   if (audience === undefined) {
     return missingExpectedAudience();

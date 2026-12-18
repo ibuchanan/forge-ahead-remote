@@ -23,6 +23,13 @@ reasons behind a boundary, see [`docs/adr/`](../docs/adr/).
 - Distinguishes authentication rejections from verification infrastructure
   failures. HTTP mapping returns a generic `401` body for rejections and reserves
   `502` for JWKS retrieval failures.
+- Prepares a Forge Remote request validator once from verification options,
+  rejecting invalid trust configuration at creation. Per request it reads a
+  framework-neutral header record (case-insensitive, configurable
+  forwarded-token header names) and returns the Forge Remote Context with an
+  accepted outcome, or a Remote Authentication Failure carrying its named kind,
+  diagnostic Problem Details, caller-safe HTTP response, and an outcome. Failure
+  outcomes name the kind and cover `401`, `502`, and unexpected `500` failures.
 - Treats forwarded OAuth tokens as opaque values with a kind (system or user).
 
 ### Request context
