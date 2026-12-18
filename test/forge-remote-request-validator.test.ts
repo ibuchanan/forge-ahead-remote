@@ -15,6 +15,42 @@ import {
   tamperSignature,
 } from "./jwt-test-helpers";
 
+/** The one place diagnostic messages are pinned; other tests match on kind. */
+const DIAGNOSTIC_DETAILS: Record<RemoteAuthenticationFailureKind, string> = {
+  "missing-or-malformed-authorization":
+    "Missing or malformed Authorization header",
+  "malformed-forge-invocation-token":
+    "Forge Invocation Token is not a well-formed JWT",
+  "unsupported-forge-invocation-token-algorithm":
+    "Forge Invocation Token uses an unsupported signing algorithm",
+  "missing-forge-invocation-token-key-id":
+    "Forge Invocation Token is missing a key ID",
+  "missing-expected-audience": "Unable to determine the expected audience",
+  "isolated-cloud-label-not-allowed":
+    "Forge Invocation Token Isolated Cloud label is not allowed",
+  "unknown-forge-invocation-token-key":
+    "Forge Invocation Token signing key is unknown",
+  "invalid-forge-invocation-token-signature":
+    "Forge Invocation Token signature is invalid",
+  "expired-forge-invocation-token": "Forge Invocation Token has expired",
+  "forbidden-forge-invocation-token-claims":
+    "Forge Invocation Token claims are not permitted",
+  "untrusted-forge-app":
+    "Forge Invocation Token was issued for a different Forge app",
+  "forge-environment-not-allowed":
+    "Forge Invocation Token environment is not allowed",
+  "forge-installation-not-allowed":
+    "Forge Invocation Token installation is not allowed",
+  "replayed-forge-invocation-token":
+    "Forge Invocation Token failed the replay check",
+  "forge-invocation-token-rejected":
+    "Forge Invocation Token verification failed",
+  "verification-infrastructure-failure":
+    "Forge Invocation Token verification could not complete",
+  "unexpected-verification-failure":
+    "Forge Invocation Token verification failed unexpectedly",
+};
+
 const GENERIC_401_BODY = {
   type: "https://httpstatuses.io/401",
   title: "Unauthorized",
@@ -189,6 +225,24 @@ const FAILURE_SCENARIOS: FailureScenario[] = [
       ),
   },
   {
+    kind: "forge-environment-not-allowed",
+    ...rejected,
+    arrange: () =>
+      trustedFit(
+        { app: { id: TEST_APP_ID } },
+        { allowedEnvironmentTypes: ["PRODUCTION"] },
+      ),
+  },
+  {
+    kind: "forge-installation-not-allowed",
+    ...rejected,
+    arrange: () =>
+      trustedFit(
+        { app: { id: TEST_APP_ID } },
+        { allowedInstallationIds: ["trusted-installation"] },
+      ),
+  },
+  {
     kind: "replayed-forge-invocation-token",
     ...rejected,
     arrange: () => trustedFit({}, { checkReplay: () => false }),
@@ -254,7 +308,7 @@ describe("createForgeRemoteRequestValidator failures", () => {
       const failure = result._unsafeUnwrapErr();
       expect(failure.kind).toBe(kind);
       expect(failure.problem.status).toBe(status);
-      expect(failure.problem.detail).toEqual(expect.any(String));
+      expect(failure.problem.detail).toBe(DIAGNOSTIC_DETAILS[kind]);
       expect(failure.response).toEqual({
         status,
         body: status === 401 ? GENERIC_401_BODY : failure.problem,

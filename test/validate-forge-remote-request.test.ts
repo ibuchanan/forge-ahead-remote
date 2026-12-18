@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  toHttpAuthFailureResponse,
+  type RemoteAuthenticationFailureKind,
   validateForgeRemoteRequest,
 } from "../src/index";
-import { createRemoteAuthRejectedRecord } from "../src/logging";
 import {
   TEST_APP_ID,
   generateTestKeyPair,
@@ -14,65 +13,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function expectProblem(
+function expectFailure(
   result: Awaited<ReturnType<typeof validateForgeRemoteRequest>>,
-  expected: { status: number; detail: string },
+  kind: RemoteAuthenticationFailureKind,
+  status: 401 | 500 | 502 = 401,
 ): void {
   expect(result.isErr()).toBe(true);
-  expect(result._unsafeUnwrapErr()).toEqual(expect.objectContaining(expected));
+  const failure = result._unsafeUnwrapErr();
+  expect(failure.kind).toBe(kind);
+  expect(failure.response.status).toBe(status);
 }
 
-describe("toHttpAuthFailureResponse", () => {
-  it("returns the same 401 body for different rejections but keeps their reasons in logs", async () => {
-    const missing = await validateForgeRemoteRequest({ headers: {} });
-    const malformed = await validateForgeRemoteRequest({
-      headers: { authorization: "Bearer not-a-jwt" },
-    });
-    const missingProblem = missing._unsafeUnwrapErr();
-    const malformedProblem = malformed._unsafeUnwrapErr();
-    const missingResponse = toHttpAuthFailureResponse(missingProblem);
+async function signValidToken(claims: Record<string, unknown> = {}): Promise<{
+  token: string;
+  jwks: Awaited<ReturnType<typeof generateTestKeyPair>>["jwks"];
+}> {
+  const keyPair = await generateTestKeyPair("test-kid");
+  const token = await signTestJwt(
+    keyPair,
+    { sub: "user-1", app: { id: TEST_APP_ID }, ...claims },
+    { audience: TEST_APP_ID, issuer: "forge/invocation-token" },
+  );
+  return { token, jwks: keyPair.jwks };
+}
 
-    expect(missingResponse).toEqual({
-      status: 401,
-      body: {
-        type: "https://httpstatuses.io/401",
-        title: "Unauthorized",
-        status: 401,
-        detail: "Forge Remote authentication failed",
-      },
-    });
-    expect(toHttpAuthFailureResponse(malformedProblem)).toEqual(
-      missingResponse,
-    );
-    expect(
-      createRemoteAuthRejectedRecord({ problem: missingProblem }).problem
-        .detail,
-    ).toBe("Missing or malformed Authorization header");
-    expect(
-      createRemoteAuthRejectedRecord({ problem: malformedProblem }).problem
-        .detail,
-    ).toBe("Forge Invocation Token is not a well-formed JWT");
-  });
-});
-
-describe("validateForgeRemoteRequest", () => {
-  it("rejects malformed explicit configuration before reading the request", async () => {
-    await expect(
-      validateForgeRemoteRequest({ headers: {}, audience: "" }),
-    ).rejects.toThrow(/app ID/);
-  });
-  it("returns a ForgeRemoteContext for a valid request with no forwarded tokens", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { sub: "user-1", app: { id: TEST_APP_ID } },
-      { audience: TEST_APP_ID, issuer: "forge/invocation-token" },
-    );
+describe("validateForgeRemoteRequest context assembly", () => {
+  it("returns a ForgeRemoteContext with the verified FIT and verification metadata", async () => {
+    const { token, jwks } = await signValidToken();
 
     const result = await validateForgeRemoteRequest({
       headers: { authorization: `Bearer ${token}` },
       audience: TEST_APP_ID,
-      jwks: keyPair.jwks,
+      jwks,
     });
 
     expect(result.isOk()).toBe(true);
@@ -85,104 +57,67 @@ describe("validateForgeRemoteRequest", () => {
     expect(context.forwardedTokens).toBeUndefined();
   });
 
-  it("accepts first use and rejects reuse through the replay check", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const exp = Math.floor(Date.now() / 1000) + 60;
-    const token = await signTestJwt(
-      keyPair,
-      { app: { id: TEST_APP_ID }, jti: "single-use-fit", exp },
-      { audience: TEST_APP_ID },
-    );
-    const seen = new Set<string>();
-    const checkReplay = vi.fn(async (jti: string, _expiresAt: number) => {
-      if (seen.has(jti)) return false;
-      seen.add(jti);
-      return true;
-    });
-    const input = {
-      headers: { authorization: `Bearer ${token}` },
-      audience: TEST_APP_ID,
-      jwks: keyPair.jwks,
-      checkReplay,
-    };
+  it("reads forwarded system and user tokens from raw headers case-insensitively", async () => {
+    const { token, jwks } = await signValidToken();
 
-    expect((await validateForgeRemoteRequest(input)).isOk()).toBe(true);
-    expectProblem(await validateForgeRemoteRequest(input), {
-      status: 401,
-      detail: "Forge Invocation Token claims are not permitted",
-    });
-    expect(checkReplay.mock.calls).toEqual([
-      ["single-use-fit", exp],
-      ["single-use-fit", exp],
-    ]);
-  });
-
-  it("fails closed when the replay callback rejects, without exposing its error", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { app: { id: TEST_APP_ID } },
-      { audience: TEST_APP_ID },
-    );
-    // Callback errors must not be classified as JWT errors based on their shape.
-    const storeError = Object.assign(new Error("Replay store unavailable"), {
-      code: "ERR_JWT_EXPIRED",
-    });
     const result = await validateForgeRemoteRequest({
-      headers: { authorization: `Bearer ${token}` },
-      audience: TEST_APP_ID,
-      jwks: keyPair.jwks,
-      checkReplay: async () => {
-        throw storeError;
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "X-Forge-OAuth-System": "system-token-value",
+        "x-forge-oauth-user": ["user-token-value", "ignored-repeat"],
       },
+      audience: TEST_APP_ID,
+      jwks,
     });
 
-    expectProblem(result, {
-      status: 500,
-      detail: "Forge Invocation Token verification failed unexpectedly",
-    });
+    expect(result.isOk()).toBe(true);
+    const tokens = result._unsafeUnwrap().forwardedTokens;
+    expect(tokens?.system?.token).toBe("system-token-value");
+    expect(tokens?.user?.token).toBe("user-token-value");
   });
 
-  it("rejects a verified development FIT when only production is allowed", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { app: { id: TEST_APP_ID, environment: { type: "DEVELOPMENT" } } },
-      { audience: TEST_APP_ID },
-    );
+  it("reads forwarded tokens from configured header names", async () => {
+    const { token, jwks } = await signValidToken();
 
     const result = await validateForgeRemoteRequest({
-      headers: { authorization: `Bearer ${token}` },
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-forge-oauth-system": "default-system-value",
+        "x-custom-system": "custom-system-value",
+        "x-custom-user": "custom-user-value",
+      },
       audience: TEST_APP_ID,
-      jwks: keyPair.jwks,
-      allowedEnvironmentTypes: ["PRODUCTION"],
+      jwks,
+      systemTokenHeader: "X-Custom-System",
+      userTokenHeader: "x-custom-user",
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token claims are not permitted",
-    });
+    expect(result.isOk()).toBe(true);
+    const tokens = result._unsafeUnwrap().forwardedTokens;
+    expect(tokens?.system?.token).toBe("custom-system-value");
+    expect(tokens?.user?.token).toBe("custom-user-value");
   });
 
-  it("rejects a verified FIT for an installation outside the allow-list", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { app: { id: TEST_APP_ID, installationId: "installation-a" } },
-      { audience: TEST_APP_ID },
-    );
+  it("does not retain raw request headers in the context", async () => {
+    const { token, jwks } = await signValidToken();
 
     const result = await validateForgeRemoteRequest({
-      headers: { authorization: `Bearer ${token}` },
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-forge-oauth-system": "system-token-value",
+        "x-unrelated": "unrelated-value",
+      },
       audience: TEST_APP_ID,
-      jwks: keyPair.jwks,
-      allowedInstallationIds: ["installation-b"],
+      jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token claims are not permitted",
-    });
+    const context = result._unsafeUnwrap();
+    expect(Object.keys(context).sort()).toEqual(
+      ["fit", "forwardedTokens", "verification"].sort(),
+    );
+    const serialized = JSON.stringify(context);
+    expect(serialized).not.toContain(token);
+    expect(serialized).not.toContain("unrelated-value");
   });
 
   it.each([
@@ -197,146 +132,101 @@ describe("validateForgeRemoteRequest", () => {
   ] as const)(
     "exposes the verified environment and installation %s",
     async (_scenario, policy) => {
-      const keyPair = await generateTestKeyPair("test-kid");
       const app = {
         id: TEST_APP_ID,
         environment: { type: "PRODUCTION" },
         installationId: "installation-a",
       };
-      const token = await signTestJwt(
-        keyPair,
-        { app },
-        { audience: TEST_APP_ID },
-      );
+      const { token, jwks } = await signValidToken({ app });
 
       const result = await validateForgeRemoteRequest({
         headers: { authorization: `Bearer ${token}` },
         audience: TEST_APP_ID,
-        jwks: keyPair.jwks,
+        jwks,
         ...policy,
       });
 
       expect(result._unsafeUnwrap().fit.app).toEqual(app);
     },
   );
+});
 
-  it.each([
-    ["environment", { allowedEnvironmentTypes: ["PRODUCTION"] }],
-    ["installation", { allowedInstallationIds: ["installation-a"] }],
-  ] as const)(
-    "rejects a FIT missing its %s when restricted",
-    async (_claim, policy) => {
-      const keyPair = await generateTestKeyPair("test-kid");
-      const token = await signTestJwt(
-        keyPair,
-        { app: { id: TEST_APP_ID } },
-        { audience: TEST_APP_ID },
-      );
-
-      const result = await validateForgeRemoteRequest({
-        headers: { authorization: `Bearer ${token}` },
-        audience: TEST_APP_ID,
-        jwks: keyPair.jwks,
-        ...policy,
-      });
-
-      expectProblem(result, {
-        status: 401,
-        detail: "Forge Invocation Token claims are not permitted",
-      });
-    },
-  );
-
-  it("maps forwarded system and user token headers to normalized token objects", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { sub: "user-1", app: { id: TEST_APP_ID } },
-      { audience: TEST_APP_ID, issuer: "forge/invocation-token" },
-    );
-
-    const result = await validateForgeRemoteRequest({
-      headers: {
-        authorization: `Bearer ${token}`,
-        appSystemToken: "system-token-value",
-        appUserToken: "user-token-value",
-      },
-      audience: TEST_APP_ID,
-      jwks: keyPair.jwks,
-    });
-
-    expect(result.isOk()).toBe(true);
-    const tokens = result._unsafeUnwrap().forwardedTokens;
-    expect(tokens?.system?.token).toBe("system-token-value");
-    expect(tokens?.user?.token).toBe("user-token-value");
-  });
-
-  it("verifies using an injected static jwksUrl when no jwks store is supplied", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { sub: "user-1", app: { id: TEST_APP_ID } },
-      { audience: TEST_APP_ID, issuer: "forge/invocation-token" },
-    );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ keys: [keyPair.publicJwk] }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          }),
-      ),
-    );
-
-    const result = await validateForgeRemoteRequest({
-      headers: { authorization: `Bearer ${token}` },
-      audience: TEST_APP_ID,
-      jwksUrl: "https://example.test/.well-known/jwks.json",
-    });
-
-    expect(result.isOk()).toBe(true);
-    expect(result._unsafeUnwrap().fit.sub).toBe("user-1");
-  });
-
-  it("returns a 401 Problem Details result through the same path as validateAuthHeader", async () => {
+describe("validateForgeRemoteRequest failure delegation", () => {
+  it("fails with the authorization failure kind when the header is missing", async () => {
     const result = await validateForgeRemoteRequest({
       headers: {},
       audience: TEST_APP_ID,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Missing or malformed Authorization header",
-    });
+    expectFailure(result, "missing-or-malformed-authorization");
   });
 
-  it.each([
-    ["network failure", () => Promise.reject(new TypeError("fetch failed"))],
-    ["upstream HTTP error", () => new Response(null, { status: 503 })],
-    ["unreadable JWKS JSON", () => new Response("not JSON")],
-    ["malformed JWKS object", () => Response.json({})],
-  ] as const)(
-    "returns 502 for %s during JWKS retrieval",
-    async (_, fetchJwks) => {
-      const keyPair = await generateTestKeyPair("test-kid");
-      const token = await signTestJwt(
-        keyPair,
-        { sub: "user-1" },
-        { audience: TEST_APP_ID },
-      );
-      vi.stubGlobal("fetch", fetchJwks);
+  it("accepts first use and rejects reuse through the replay check", async () => {
+    const exp = Math.floor(Date.now() / 1000) + 60;
+    const { token, jwks } = await signValidToken({
+      jti: "single-use-fit",
+      exp,
+    });
+    const seen = new Set<string>();
+    const checkReplay = vi.fn(async (jti: string, _expiresAt: number) => {
+      if (seen.has(jti)) return false;
+      seen.add(jti);
+      return true;
+    });
+    const input = {
+      headers: { authorization: `Bearer ${token}` },
+      audience: TEST_APP_ID,
+      jwks,
+      checkReplay,
+    };
 
-      const result = await validateForgeRemoteRequest({
-        headers: { authorization: `Bearer ${token}` },
-        audience: TEST_APP_ID,
-        jwksUrl: "https://failed-fetch.example.test/jwks.json",
-      });
+    expect((await validateForgeRemoteRequest(input)).isOk()).toBe(true);
+    expectFailure(
+      await validateForgeRemoteRequest(input),
+      "replayed-forge-invocation-token",
+    );
+    expect(checkReplay.mock.calls).toEqual([
+      ["single-use-fit", exp],
+      ["single-use-fit", exp],
+    ]);
+  });
 
-      expectProblem(result, {
-        status: 502,
-        detail: "Forge Invocation Token verification could not complete",
-      });
-    },
-  );
+  it("rejects a verified development FIT when only production is allowed", async () => {
+    const { token, jwks } = await signValidToken({
+      app: { id: TEST_APP_ID, environment: { type: "DEVELOPMENT" } },
+    });
+
+    const result = await validateForgeRemoteRequest({
+      headers: { authorization: `Bearer ${token}` },
+      audience: TEST_APP_ID,
+      jwks,
+      allowedEnvironmentTypes: ["PRODUCTION"],
+    });
+
+    expectFailure(result, "forge-environment-not-allowed");
+  });
+
+  it("fails with a 502 infrastructure failure when JWKS retrieval fails", async () => {
+    const { token } = await signValidToken();
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("fetch failed")));
+
+    const result = await validateForgeRemoteRequest({
+      headers: { authorization: `Bearer ${token}` },
+      audience: TEST_APP_ID,
+      jwksUrl: "https://failed-fetch.example.test/jwks.json",
+    });
+
+    expectFailure(result, "verification-infrastructure-failure", 502);
+  });
+});
+
+describe("validateForgeRemoteRequest trust configuration", () => {
+  it("throws a TypeError for invalid trust configuration when called", async () => {
+    await expect(
+      validateForgeRemoteRequest({ headers: {}, audience: "" }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      validateForgeRemoteRequest({ headers: {}, audience: "" }),
+    ).rejects.toThrow(/app ID/);
+  });
 });

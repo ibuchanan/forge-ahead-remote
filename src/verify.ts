@@ -1,4 +1,4 @@
-import { err, ok, type ProblemDetails, type Result } from "@forge-ahead/errors";
+import { err, ok, type Result } from "@forge-ahead/errors";
 import * as jose from "jose";
 import {
   forgeEnvironmentNotAllowed,
@@ -323,44 +323,12 @@ async function verifyForgeInvocationTokenFromAuthorization(
 
 export async function validateAuthHeader(
   input: ValidateAuthHeaderInput,
-): Promise<Result<ForgeInvocationTokenPayload, ProblemDetails>> {
+): Promise<Result<ForgeInvocationTokenPayload, RemoteAuthenticationFailure>> {
   const result = await verifyForgeInvocationTokenFromAuthorization(
     input.authorization,
     input,
   );
-  return result
-    .map((verified) => verified.payload)
-    .mapErr((failure) => failure.problem);
-}
-
-export interface ForgeRemoteRequestHeaders {
-  authorization?: string;
-  appSystemToken?: string;
-  appUserToken?: string;
-}
-
-export interface ValidateForgeRemoteRequestInput
-  extends ValidateAuthHeaderOptions {
-  headers: ForgeRemoteRequestHeaders;
-}
-
-export async function validateForgeRemoteRequest(
-  input: ValidateForgeRemoteRequestInput,
-): Promise<Result<ForgeRemoteContext, ProblemDetails>> {
-  const result = await verifyForgeInvocationTokenFromAuthorization(
-    input.headers.authorization,
-    input,
-  );
-  return result
-    .map((verified) =>
-      buildForgeRemoteContext({
-        fit: verified.payload,
-        verification: { audience: verified.audience, issuer: verified.issuer },
-        forwardedSystemToken: input.headers.appSystemToken,
-        forwardedUserToken: input.headers.appUserToken,
-      }),
-    )
-    .mapErr((failure) => failure.problem);
+  return result.map((verified) => verified.payload);
 }
 
 /** Framework-neutral inbound request headers. */
@@ -435,24 +403,19 @@ export function createForgeRemoteRequestValidator(
   };
 }
 
-export interface HttpAuthFailureResponse {
-  status: number;
-  body: ProblemDetails;
+export interface ValidateForgeRemoteRequestInput
+  extends ForgeRemoteRequestValidatorOptions {
+  headers: ForgeRemoteRequestHeaderRecord;
 }
 
-export function toHttpAuthFailureResponse(
-  problem: ProblemDetails,
-): HttpAuthFailureResponse {
-  if (problem.status === 401) {
-    return {
-      status: 401,
-      body: {
-        type: "https://httpstatuses.io/401",
-        title: "Unauthorized",
-        status: 401,
-        detail: "Forge Remote authentication failed",
-      },
-    };
-  }
-  return { status: problem.status ?? 500, body: problem };
+/**
+ * Validate one inbound Forge Remote request without preparing a validator.
+ * Throws a TypeError for invalid trust configuration when called.
+ */
+export async function validateForgeRemoteRequest(
+  input: ValidateForgeRemoteRequestInput,
+): Promise<Result<ForgeRemoteContext, RemoteAuthenticationFailure>> {
+  const { headers, ...options } = input;
+  const result = await createForgeRemoteRequestValidator(options)(headers);
+  return result.map((authenticated) => authenticated.context);
 }

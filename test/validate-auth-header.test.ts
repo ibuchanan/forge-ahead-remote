@@ -1,6 +1,9 @@
 import * as jose from "jose";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { validateAuthHeader } from "../src/index";
+import {
+  type RemoteAuthenticationFailureKind,
+  validateAuthHeader,
+} from "../src/index";
 import {
   createUnsignedJwt,
   generateTestKeyPair,
@@ -14,54 +17,45 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function expectProblem(
+function expectFailure(
   result: Awaited<ReturnType<typeof validateAuthHeader>>,
-  expected: { status: number; detail: string },
+  kind: RemoteAuthenticationFailureKind,
+  status: 401 | 500 | 502 = 401,
 ): void {
   expect(result.isErr()).toBe(true);
-  expect(result._unsafeUnwrapErr()).toEqual(expect.objectContaining(expected));
+  const failure = result._unsafeUnwrapErr();
+  expect(failure.kind).toBe(kind);
+  expect(failure.response.status).toBe(status);
 }
 
 describe("validateAuthHeader", () => {
-  it("returns a 401 Problem Details result when the header is missing", async () => {
+  it("returns a 401 failure when the header is missing", async () => {
     const result = await validateAuthHeader({});
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Missing or malformed Authorization header",
-    });
+    expectFailure(result, "missing-or-malformed-authorization");
   });
 
-  it("returns a 401 Problem Details result when the header is not a Bearer token", async () => {
+  it("returns a 401 failure when the header is not a Bearer token", async () => {
     const result = await validateAuthHeader({ authorization: "Basic abc123" });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Missing or malformed Authorization header",
-    });
+    expectFailure(result, "missing-or-malformed-authorization");
   });
 
-  it("returns a 401 Problem Details result when the Bearer token is empty", async () => {
+  it("returns a 401 failure when the Bearer token is empty", async () => {
     const result = await validateAuthHeader({ authorization: "Bearer " });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Missing or malformed Authorization header",
-    });
+    expectFailure(result, "missing-or-malformed-authorization");
   });
 
-  it("returns a 401 Problem Details result when the Bearer token is not a well-formed JWT", async () => {
+  it("returns a 401 failure when the Bearer token is not a well-formed JWT", async () => {
     const result = await validateAuthHeader({
       authorization: "Bearer not-a-jwt",
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token is not a well-formed JWT",
-    });
+    expectFailure(result, "malformed-forge-invocation-token");
   });
 
-  it("returns a 401 Problem Details result before verification when no audience can be determined", async () => {
+  it("returns a 401 failure before verification when no audience can be determined", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(keyPair, { sub: "user-1" });
 
@@ -69,10 +63,7 @@ describe("validateAuthHeader", () => {
       authorization: `Bearer ${token}`,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Unable to determine the expected audience",
-    });
+    expectFailure(result, "missing-expected-audience");
   });
 
   it("returns ok(payload) for a valid Forge Invocation Token with an injected key store", async () => {
@@ -135,16 +126,16 @@ describe("validateAuthHeader", () => {
       jwks: keyPair.jwks,
     };
 
-    expectProblem(await validateAuthHeader(input), {
-      status: 401,
-      detail: "Forge Invocation Token has expired",
-    });
+    expectFailure(
+      await validateAuthHeader(input),
+      "expired-forge-invocation-token",
+    );
     expect(
       (await validateAuthHeader({ ...input, maxTokenAge: 60 })).isOk(),
     ).toBe(true);
   });
 
-  it("returns a 401 Problem Details result for an expired token", async () => {
+  it("returns a 401 failure for an expired token", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const issuedAt = Math.floor(Date.now() / 1000) - 10;
     const token = await signTestJwt(
@@ -164,10 +155,7 @@ describe("validateAuthHeader", () => {
       jwks: keyPair.jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token has expired",
-    });
+    expectFailure(result, "expired-forge-invocation-token");
   });
 
   it("rejects a FIT whose audience differs from the configured app ID", async () => {
@@ -184,13 +172,10 @@ describe("validateAuthHeader", () => {
       jwks: keyPair.jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token claims are not permitted",
-    });
+    expectFailure(result, "forbidden-forge-invocation-token-claims");
   });
 
-  it("returns a 401 Problem Details result for a mismatched issuer using the default", async () => {
+  it("returns a 401 failure for a mismatched issuer using the default", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
@@ -204,13 +189,10 @@ describe("validateAuthHeader", () => {
       jwks: keyPair.jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token claims are not permitted",
-    });
+    expectFailure(result, "forbidden-forge-invocation-token-claims");
   });
 
-  it("returns a 401 Problem Details result for a bad signature", async () => {
+  it("returns a 401 failure for a bad signature", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
@@ -225,13 +207,10 @@ describe("validateAuthHeader", () => {
       jwks: keyPair.jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token signature is invalid",
-    });
+    expectFailure(result, "invalid-forge-invocation-token-signature");
   });
 
-  it("returns a 401 Problem Details result for an unsigned token", async () => {
+  it("returns a 401 failure for an unsigned token", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const unsignedToken = createUnsignedJwt({
       sub: "user-1",
@@ -244,46 +223,27 @@ describe("validateAuthHeader", () => {
       jwks: keyPair.jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token uses an unsupported signing algorithm",
-    });
+    expectFailure(result, "unsupported-forge-invocation-token-algorithm");
   });
 
   it.each([
-    [
-      new Error("network unreachable"),
-      500,
-      "Forge Invocation Token verification failed unexpectedly",
-    ],
-    [
-      new TypeError("resolver bug"),
-      500,
-      "Forge Invocation Token verification failed unexpectedly",
-    ],
+    [new Error("network unreachable"), 500, "unexpected-verification-failure"],
+    [new TypeError("resolver bug"), 500, "unexpected-verification-failure"],
     [
       new jose.errors.JOSEError("unexpected JOSE error"),
       500,
-      "Forge Invocation Token verification failed unexpectedly",
+      "unexpected-verification-failure",
     ],
-    [
-      new jose.errors.JWKSTimeout(),
-      502,
-      "Forge Invocation Token verification could not complete",
-    ],
-    [
-      new jose.errors.JWKSInvalid(),
-      502,
-      "Forge Invocation Token verification could not complete",
-    ],
+    [new jose.errors.JWKSTimeout(), 502, "verification-infrastructure-failure"],
+    [new jose.errors.JWKSInvalid(), 502, "verification-infrastructure-failure"],
     [
       new jose.errors.JWKSNoMatchingKey(),
       401,
-      "Forge Invocation Token signing key is unknown",
+      "unknown-forge-invocation-token-key",
     ],
   ] as const)(
     "classifies resolver error %s as %i",
-    async (error, status, detail) => {
+    async (error, status, kind) => {
       const keyPair = await generateTestKeyPair("test-kid");
       const token = await signTestJwt(
         keyPair,
@@ -298,7 +258,7 @@ describe("validateAuthHeader", () => {
         },
       });
 
-      expectProblem(result, { status, detail });
+      expectFailure(result, kind, status);
     },
   );
 
@@ -322,10 +282,7 @@ describe("validateAuthHeader", () => {
         jwks: keyPair.jwks,
       });
 
-      expectProblem(result, {
-        status: 401,
-        detail: "Forge Invocation Token claims are not permitted",
-      });
+      expectFailure(result, "untrusted-forge-app");
     },
   );
 
@@ -349,10 +306,7 @@ describe("validateAuthHeader", () => {
       jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Unable to determine the expected audience",
-    });
+    expectFailure(result, "missing-expected-audience");
     expect(jwks).not.toHaveBeenCalled();
   });
 
@@ -467,10 +421,7 @@ describe("validateAuthHeader", () => {
     };
     const result = await validateAuthHeader(options);
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token claims are not permitted",
-    });
+    expectFailure(result, "forbidden-forge-invocation-token-claims");
   });
 
   it("rejects an ES256 token without selecting a matching EC JWKS key", async () => {
@@ -497,10 +448,7 @@ describe("validateAuthHeader", () => {
       jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token uses an unsupported signing algorithm",
-    });
+    expectFailure(result, "unsupported-forge-invocation-token-algorithm");
     expect(jwksSelected).toBe(false);
   });
 
@@ -519,10 +467,7 @@ describe("validateAuthHeader", () => {
       jwks: trustedKeyPair.jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token signing key is unknown",
-    });
+    expectFailure(result, "unknown-forge-invocation-token-key");
   });
 
   it("rejects an RS256 FIT without a key ID before selecting a JWKS key", async () => {
@@ -546,10 +491,7 @@ describe("validateAuthHeader", () => {
       jwks,
     });
 
-    expectProblem(result, {
-      status: 401,
-      detail: "Forge Invocation Token is missing a key ID",
-    });
+    expectFailure(result, "missing-forge-invocation-token-key-id");
     expect(jwksSelected).toBe(false);
   });
 

@@ -104,12 +104,17 @@ function toProblemMessage(reason: RemoteAuthenticationFailureKind): string {
     case "expired-forge-invocation-token":
       return "Forge Invocation Token has expired";
     case "forbidden-forge-invocation-token-claims":
-    case "untrusted-forge-app":
-    case "forge-environment-not-allowed":
-    case "forge-installation-not-allowed":
-    case "isolated-cloud-label-not-allowed":
-    case "replayed-forge-invocation-token":
       return "Forge Invocation Token claims are not permitted";
+    case "untrusted-forge-app":
+      return "Forge Invocation Token was issued for a different Forge app";
+    case "forge-environment-not-allowed":
+      return "Forge Invocation Token environment is not allowed";
+    case "forge-installation-not-allowed":
+      return "Forge Invocation Token installation is not allowed";
+    case "isolated-cloud-label-not-allowed":
+      return "Forge Invocation Token Isolated Cloud label is not allowed";
+    case "replayed-forge-invocation-token":
+      return "Forge Invocation Token failed the replay check";
     case "invalid-forge-invocation-token-signature":
       return "Forge Invocation Token signature is invalid";
     case "missing-or-malformed-authorization":

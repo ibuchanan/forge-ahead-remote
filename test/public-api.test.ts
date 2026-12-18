@@ -35,7 +35,6 @@ describe("public API surface", () => {
         "getKeyIdFromToken",
         "isJwtExpired",
         "parseJwt",
-        "toHttpAuthFailureResponse",
         "validateAuthHeader",
         "validateForgeRemoteRequest",
         "verifyAndParseJwt",

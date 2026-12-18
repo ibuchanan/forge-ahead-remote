@@ -21,8 +21,11 @@ reasons behind a boundary, see [`docs/adr/`](../docs/adr/).
   installations, and offers an opt-in replay check.
 - Routes Isolated Cloud tokens to trusted JWKS sources.
 - Distinguishes authentication rejections from verification infrastructure
-  failures. HTTP mapping returns a generic `401` body for rejections and reserves
-  `502` for JWKS retrieval failures.
+  failures. Every request-boundary validator (`validateAuthHeader`,
+  `validateForgeRemoteRequest`, and the prepared validator) returns the same
+  Remote Authentication Failure, whose caller-safe response uses a generic `401`
+  body for rejections and reserves `502` for JWKS retrieval failures; there is no
+  separate HTTP mapping step.
 - Prepares a Forge Remote request validator once from verification options,
   rejecting invalid trust configuration at creation. Per request it reads a
   framework-neutral header record (case-insensitive, configurable

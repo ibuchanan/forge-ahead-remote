@@ -62,7 +62,10 @@ it.each(["unlisted", "with/slash", "", "x".repeat(51), null, 3])(
       authorization: `Bearer ${token}`,
     });
 
-    expect(result.isErr() && result.error.status).toBe(401);
+    expect(result.isErr() && result.error.kind).toBe(
+      "isolated-cloud-label-not-allowed",
+    );
+    expect(result.isErr() && result.error.response.status).toBe(401);
     expect(fetchJwks).not.toHaveBeenCalled();
   },
 );
