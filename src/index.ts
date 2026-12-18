@@ -4,7 +4,7 @@ export type {
   RemoteAuthenticationFailureOutcome,
   RemoteAuthenticationOutcome,
 } from "./auth-failure";
-export type { ForgeRemoteAuthOutcome, OnAuthOutcome } from "./auth-outcome";
+export type { OnAuthOutcome } from "./auth-outcome";
 export { extractCloudId } from "./cloud-id";
 export type {
   BuildForgeRemoteContextInput,

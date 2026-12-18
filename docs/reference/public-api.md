@@ -57,7 +57,7 @@
 | `ValidateAuthHeaderInput`           | Authorization header plus validation options.                      |
 | `ForgeRemoteRequestHeaders`         | Normalized request header names accepted by request validation.    |
 | `ValidateForgeRemoteRequestInput`   | Headers plus validation options.                                   |
-| `ForgeRemoteAuthOutcome`            | Allowlisted acceptance or classified rejection.                    |
+| `RemoteAuthenticationOutcome`       | Allowlisted acceptance or classified failure, naming its kind.     |
 | `OnAuthOutcome`                     | Callback returning `void` or `Promise<void>`.                      |
 | `HttpAuthFailureResponse`           | HTTP status and Problem Details body pair.                         |
 | `ForgeInvocationTokenPayload`       | Permissive Forge Invocation Token payload.                         |

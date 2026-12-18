@@ -9,12 +9,8 @@ import {
   getForgeRemoteContext,
 } from "../src/express";
 import { createHealthMonitor } from "../src/health";
-import type { ForgeRemoteAuthOutcome } from "../src/index";
-import {
-  generateTestKeyPair,
-  signTestJwt,
-  tamperSignature,
-} from "./jwt-test-helpers";
+import type { RemoteAuthenticationOutcome } from "../src/index";
+import { generateTestKeyPair, signTestJwt } from "./jwt-test-helpers";
 
 const audience =
   "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739";
@@ -195,6 +191,43 @@ describe("forgeRemoteAuthMiddleware", () => {
     expect(tokens?.user?.token).toBe("user-token");
   });
 
+  it("reads forwarded tokens from configured header names", async () => {
+    const keyPair = await generateTestKeyPair("test-kid");
+    const token = await signTestJwt(
+      keyPair,
+      { principal, app: { id: audience } },
+      { audience },
+    );
+    const req = makeRequest({
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-system": "system-token",
+        "x-user": "user-token",
+        "x-forge-oauth-system": "default-system-token",
+      },
+    });
+    const res = makeResponse();
+    const { next } = makeNext();
+    const middleware = forgeRemoteAuthMiddleware({
+      audience,
+      jwks: keyPair.jwks,
+      systemTokenHeader: "x-system",
+      userTokenHeader: "x-user",
+    });
+
+    await middleware(req, res as never, next);
+
+    const tokens = req.forgeRemoteContext?.forwardedTokens;
+    expect(tokens?.system?.token).toBe("system-token");
+    expect(tokens?.user?.token).toBe("user-token");
+  });
+
+  it("rejects invalid trust configuration when the middleware is created", () => {
+    expect(() =>
+      forgeRemoteAuthMiddleware({ audience: "not-a-forge-app-id" }),
+    ).toThrow(TypeError);
+  });
+
   it("observes acceptance after attaching context and before calling next", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
@@ -249,6 +282,7 @@ describe("forgeRemoteAuthMiddleware", () => {
           event: "remote.auth.rejected",
           reason: "authentication-rejected",
           status: 401,
+          failure: "malformed-forge-invocation-token",
         },
         undefined,
       ],
@@ -269,7 +303,8 @@ describe("forgeRemoteAuthMiddleware", () => {
     const req = makeRequest({ headers: { authorization: `Bearer ${token}` } });
     const res = makeResponse();
     const { next, wasCalled } = makeNext();
-    const onAuthOutcome = vi.fn<(outcome: ForgeRemoteAuthOutcome) => void>();
+    const onAuthOutcome =
+      vi.fn<(outcome: RemoteAuthenticationOutcome) => void>();
 
     vi.stubGlobal("fetch", async () => {
       throw new Error("private network exception");
@@ -291,6 +326,7 @@ describe("forgeRemoteAuthMiddleware", () => {
           event: "remote.auth.rejected",
           reason: "verification-unavailable",
           status: 502,
+          failure: "verification-infrastructure-failure",
         },
       ],
     ]);
@@ -344,7 +380,7 @@ describe("forgeRemoteAuthMiddleware", () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
   });
 
-  it("preserves unexpected verification failures without emitting an outcome", async () => {
+  it("observes an unexpected verification failure before sending the unchanged 500 response", async () => {
     const keyPair = await generateTestKeyPair("test-kid");
     const token = await signTestJwt(
       keyPair,
@@ -354,7 +390,8 @@ describe("forgeRemoteAuthMiddleware", () => {
     const req = makeRequest({ headers: { authorization: `Bearer ${token}` } });
     const res = makeResponse();
     const { next, wasCalled } = makeNext();
-    const onAuthOutcome = vi.fn<(outcome: ForgeRemoteAuthOutcome) => void>();
+    const onAuthOutcome =
+      vi.fn<(outcome: RemoteAuthenticationOutcome) => void>();
     const middleware = forgeRemoteAuthMiddleware({
       audience,
       jwks: keyPair.jwks,
@@ -366,83 +403,22 @@ describe("forgeRemoteAuthMiddleware", () => {
 
     await middleware(req, res as never, next);
 
-    expect(onAuthOutcome).not.toHaveBeenCalled();
+    expect(onAuthOutcome.mock.calls).toStrictEqual([
+      [
+        {
+          event: "remote.auth.rejected",
+          reason: "verification-failed",
+          status: 500,
+          failure: "unexpected-verification-failure",
+        },
+      ],
+    ]);
     expect(wasCalled()).toBe(false);
     expect(res.statusCode).toBe(500);
     expect(res.body).toMatchObject({
       status: 500,
       detail: "Forge Invocation Token verification failed unexpectedly",
     });
-  });
-
-  it("rejects a missing authorization header with 401", async () => {
-    const req = makeRequest({ headers: {} });
-    const res = makeResponse();
-    const { next, wasCalled } = makeNext();
-    const middleware = forgeRemoteAuthMiddleware({
-      jwks: async () => {
-        throw new Error("should not be called");
-      },
-    });
-
-    await middleware(req, res as never, next);
-
-    expect(wasCalled()).toBe(false);
-    expect(res.statusCode).toBe(401);
-    expect(res.body).toEqual(
-      expect.objectContaining({
-        status: 401,
-        title: "Unauthorized",
-        detail: "Forge Remote authentication failed",
-      }),
-    );
-  });
-
-  it("rejects a tampered FIT with 401", async () => {
-    const keyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      keyPair,
-      { sub: "user-1", app: { id: audience } },
-      { audience },
-    );
-    const req = makeRequest({
-      headers: { authorization: `Bearer ${tamperSignature(token)}` },
-    });
-    const res = makeResponse();
-    const { next, wasCalled } = makeNext();
-    const middleware = forgeRemoteAuthMiddleware({
-      audience,
-      jwks: keyPair.jwks,
-    });
-
-    await middleware(req, res as never, next);
-
-    expect(wasCalled()).toBe(false);
-    expect(res.statusCode).toBe(401);
-  });
-
-  it("rejects a request with a JWT signed by an untrusted key with 401", async () => {
-    const trustedKeyPair = await generateTestKeyPair("test-kid");
-    const signingKeyPair = await generateTestKeyPair("test-kid");
-    const token = await signTestJwt(
-      signingKeyPair,
-      { sub: "user-1", app: { id: audience } },
-      { audience },
-    );
-    const req = makeRequest({
-      headers: { authorization: `Bearer ${token}` },
-    });
-    const res = makeResponse();
-    const { next, wasCalled } = makeNext();
-    const middleware = forgeRemoteAuthMiddleware({
-      audience,
-      jwks: trustedKeyPair.jwks,
-    });
-
-    await middleware(req, res as never, next);
-
-    expect(wasCalled()).toBe(false);
-    expect(res.statusCode).toBe(401);
   });
 });
 

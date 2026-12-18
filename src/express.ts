@@ -18,11 +18,8 @@ import {
   toHealthHttpResponse,
 } from "./health";
 import {
-  type ForgeRemoteRequestHeaders,
-  toHttpAuthFailureResponse,
-  validateAuthConfiguration,
-  type ValidateAuthHeaderOptions,
-  validateForgeRemoteRequest,
+  createForgeRemoteRequestValidator,
+  type ForgeRemoteRequestValidatorOptions,
 } from "./verify";
 
 /** Serve liveness and readiness probes without adding authentication. */
@@ -53,34 +50,9 @@ export interface ForgeRemoteRequest extends Request {
 }
 
 export interface ForgeRemoteAuthMiddlewareOptions
-  extends ValidateAuthHeaderOptions {
-  /** Header name for the forwarded Forge system token. */
-  systemTokenHeader?: string;
-  /** Header name for the forwarded Forge user token. */
-  userTokenHeader?: string;
+  extends ForgeRemoteRequestValidatorOptions {
   /** Observe the verification outcome without awaiting the callback. */
   onAuthOutcome?: OnAuthOutcome;
-}
-
-const DEFAULT_SYSTEM_TOKEN_HEADER = "x-forge-oauth-system";
-const DEFAULT_USER_TOKEN_HEADER = "x-forge-oauth-user";
-
-function pickForwardedTokenHeader(
-  configured: string | undefined,
-  fallback: string,
-): string {
-  return configured ?? fallback;
-}
-
-function readForwardedToken(
-  headers: Record<string, string | string[] | undefined>,
-  headerName: string,
-): string | undefined {
-  const value = headers[headerName.toLowerCase()];
-  if (Array.isArray(value)) {
-    return value[0];
-  }
-  return value;
 }
 
 class ForgeRemoteUser implements User {
@@ -153,51 +125,22 @@ export function getForgeRemoteContext(
 export function forgeRemoteAuthMiddleware(
   options: ForgeRemoteAuthMiddlewareOptions = {},
 ): RequestHandler {
-  validateAuthConfiguration(options);
-  const systemTokenHeader = pickForwardedTokenHeader(
-    options.systemTokenHeader,
-    DEFAULT_SYSTEM_TOKEN_HEADER,
-  );
-  const userTokenHeader = pickForwardedTokenHeader(
-    options.userTokenHeader,
-    DEFAULT_USER_TOKEN_HEADER,
-  );
+  const { onAuthOutcome, ...validatorOptions } = options;
+  const validate = createForgeRemoteRequestValidator(validatorOptions);
 
   return async (req, res, next) => {
-    const { onAuthOutcome, ...verificationOptions } = options;
     const forgeReq = req as ForgeRemoteRequest;
-    const headers: ForgeRemoteRequestHeaders = {
-      authorization: forgeReq.headers.authorization,
-      appSystemToken: readForwardedToken(forgeReq.headers, systemTokenHeader),
-      appUserToken: readForwardedToken(forgeReq.headers, userTokenHeader),
-    };
-
-    const result = await validateForgeRemoteRequest({
-      ...verificationOptions,
-      headers,
-    });
+    const result = await validate(forgeReq.headers);
 
     if (result.isErr()) {
-      const { status, body } = toHttpAuthFailureResponse(result.error);
-      if (status === 401) {
-        notifyAuthOutcome(onAuthOutcome, {
-          event: "remote.auth.rejected",
-          reason: "authentication-rejected",
-          status,
-        });
-      } else if (status === 502) {
-        notifyAuthOutcome(onAuthOutcome, {
-          event: "remote.auth.rejected",
-          reason: "verification-unavailable",
-          status,
-        });
-      }
+      notifyAuthOutcome(onAuthOutcome, result.error.outcome);
+      const { status, body } = result.error.response;
       res.status(status).json(body);
       return;
     }
 
-    forgeReq.forgeRemoteContext = result.value;
-    notifyAuthOutcome(onAuthOutcome, { event: "remote.auth.accepted" });
+    forgeReq.forgeRemoteContext = result.value.context;
+    notifyAuthOutcome(onAuthOutcome, result.value.outcome);
     next();
   };
 }

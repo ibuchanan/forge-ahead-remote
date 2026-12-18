@@ -1,24 +1,12 @@
-/** Allowlisted result of an observed Forge Invocation Token verification. */
-export type ForgeRemoteAuthOutcome =
-  | { event: "remote.auth.accepted" }
-  | {
-      event: "remote.auth.rejected";
-      reason: "authentication-rejected";
-      status: 401;
-    }
-  | {
-      event: "remote.auth.rejected";
-      reason: "verification-unavailable";
-      status: 502;
-    };
+import type { RemoteAuthenticationOutcome } from "./auth-failure";
 
 export type OnAuthOutcome = (
-  outcome: ForgeRemoteAuthOutcome,
+  outcome: RemoteAuthenticationOutcome,
 ) => void | Promise<void>;
 
 export function notifyAuthOutcome(
   observer: OnAuthOutcome | undefined,
-  outcome: ForgeRemoteAuthOutcome,
+  outcome: RemoteAuthenticationOutcome,
 ): void {
   if (observer === undefined) {
     return;

@@ -66,10 +66,13 @@ reasons behind a boundary, see [`docs/adr/`](../docs/adr/).
 ### Framework adapters
 
 - The `express` subpath provides FIT validation middleware plus an A2A user
-  builder and call-context builder. Its optional authentication outcome observer
-  reports acceptance and classified 401/502 rejections without exposing request
-  data or changing the response.
+  builder and call-context builder.
 - The `fastify` subpath provides a FIT validation hook.
+- Both adapters prepare the Forge Remote request validator at setup and only
+  translate its result. Their optional authentication outcome observer reports
+  exactly one outcome per request: acceptance, or a classified 401, 502, or
+  unexpected 500 failure that names the failure kind, without exposing request
+  data or changing the response.
 
 ## Not present today
 
@@ -78,7 +81,6 @@ assumed to:
 
 - A health-check subpath: no report types, monitor, readiness cache, or
   `/livez` and `/readyz` routes.
-- An authentication outcome observer on the Fastify adapter.
 - A typed accessor that returns verified context from an A2A user.
 - A JSON-RPC error envelope with a null ID, which is what a parse-error reply
   needs.

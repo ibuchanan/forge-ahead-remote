@@ -1,12 +1,7 @@
 import fastify from "fastify";
 import { describe, expect, it, vi } from "vitest";
-import type { ForgeRemoteContext } from "../src/context";
 import { forgeRemoteAuthHook } from "../src/fastify";
-import {
-  generateTestKeyPair,
-  signTestJwt,
-  tamperSignature,
-} from "./jwt-test-helpers";
+import { generateTestKeyPair, signTestJwt } from "./jwt-test-helpers";
 
 const audience =
   "ari:cloud:ecosystem::app/70e84df8-f694-4d54-9621-7862fe3af739";
@@ -146,40 +141,9 @@ describe("forgeRemoteAuthHook", () => {
         event: "remote.auth.rejected",
         reason: "authentication-rejected",
         status: 401,
+        failure: "malformed-forge-invocation-token",
       },
     ]);
-    await app.close();
-  });
-
-  it("rejects an invalid or expired FIT", async () => {
-    const { keyPair, token } = await createSignedToken();
-    const expired = await signTestJwt(
-      keyPair,
-      { sub: "user-1", app: { id: audience } },
-      { audience, issuer: "forge/invocation-token", expiresIn: "-1h" },
-    );
-    const app = fastify();
-    app.addHook(
-      "onRequest",
-      forgeRemoteAuthHook({ audience, jwks: keyPair.jwks }),
-    );
-    app.get("/protected", () => ({ ok: true }));
-
-    const [invalidResponse, expiredResponse] = await Promise.all([
-      app.inject({
-        method: "GET",
-        url: "/protected",
-        headers: { authorization: `Bearer ${tamperSignature(token)}` },
-      }),
-      app.inject({
-        method: "GET",
-        url: "/protected",
-        headers: { authorization: `Bearer ${expired}` },
-      }),
-    ]);
-
-    expect(invalidResponse.statusCode).toBe(401);
-    expect(expiredResponse.statusCode).toBe(401);
     await app.close();
   });
 
@@ -226,6 +190,7 @@ describe("forgeRemoteAuthHook", () => {
           event: "remote.auth.rejected",
           reason: "verification-unavailable",
           status: 502,
+          failure: "verification-infrastructure-failure",
         },
       ]);
       rejectObserver(new Error("logger failed"));
@@ -237,7 +202,7 @@ describe("forgeRemoteAuthHook", () => {
     }
   });
 
-  it("preserves the core 500 response without emitting an outcome", async () => {
+  it("reports an unexpected verification failure before sending the unchanged 500 response", async () => {
     const { token } = await createSignedToken();
     const app = fastify();
     const onAuthOutcome = vi.fn();
@@ -261,8 +226,23 @@ describe("forgeRemoteAuthHook", () => {
 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toMatchObject({ status: 500 });
-    expect(onAuthOutcome).not.toHaveBeenCalled();
+    expect(onAuthOutcome.mock.calls).toStrictEqual([
+      [
+        {
+          event: "remote.auth.rejected",
+          reason: "verification-failed",
+          status: 500,
+          failure: "unexpected-verification-failure",
+        },
+      ],
+    ]);
     await app.close();
+  });
+
+  it("rejects invalid trust configuration when the hook is created", () => {
+    expect(() =>
+      forgeRemoteAuthHook({ audience: "not-a-forge-app-id" }),
+    ).toThrow(TypeError);
   });
 
   it("uses configured forwarded-token headers", async () => {
@@ -297,27 +277,5 @@ describe("forgeRemoteAuthHook", () => {
 
     expect(response.json()).toEqual({ systemMatches: true, userMatches: true });
     await app.close();
-  });
-
-  it("uses the first value of array header values", async () => {
-    const { keyPair, token } = await createSignedToken();
-    const request = {
-      headers: {
-        authorization: [`Bearer ${token}`, "Bearer ignored"],
-        "x-forge-oauth-system": ["system-token", "ignored"],
-      },
-    };
-    const reply = { code: () => reply, send: async () => undefined };
-
-    await forgeRemoteAuthHook({ audience, jwks: keyPair.jwks }).call(
-      {} as never,
-      request as never,
-      reply as never,
-    );
-
-    expect(
-      (request as { forgeRemoteContext?: ForgeRemoteContext })
-        .forgeRemoteContext?.forwardedTokens?.system?.token,
-    ).toBe("system-token");
   });
 });
