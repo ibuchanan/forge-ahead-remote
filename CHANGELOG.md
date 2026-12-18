@@ -2,6 +2,54 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.0] - 2026-12-18
+
+### 🚀 Features
+
+- _(auth)_[**breaking**] Route Isolated Cloud FITs to trusted JWKS
+- _(auth)_Allow-list Forge environments and installations
+- _(auth)_Add an opt-in FIT replay check
+- _(context)_Read the API base URL from the verified FIT
+- _(rovo)_Preserve the initial Jira polling update
+- _(rovo)_Compact later Jira polling pairs
+- _(express)_Observe FIT authentication outcomes
+- _(fastify)_Observe FIT authentication outcomes
+- _(express)_Expose verified A2A callback context
+- _(rovo)_Recognize SDK 1.x send requests
+- _(a2a)_[**breaking**] Support unknown JSON-RPC error IDs
+- _(health)_Add liveness and readiness reports
+- _(health)_Cache readiness reports
+- _(health)_Serve Express health probes
+- _(auth)_Add a prepared Forge Remote request validator
+- _(auth)_[**breaking**] Report every outcome from Forge Remote adapters
+- _(auth)_[**breaking**] Return Remote Authentication Failures from validators
+- _(auth)_Report audience mismatches as untrusted apps
+
+### 🐛 Bug Fixes
+
+- _(auth)_[**breaking**] VULN-2500616 Bind FITs to a trusted app ID
+- _(logging)_Accept ForgeLogger in the remote adapter
+- _(a2a)_Derive tenant from FIT Cloud ID
+- _(a2a)_Derive user identity from FIT principal
+- _(auth)_[**breaking**] Require time-bound FIT claims
+- _(auth)_Reuse JWKS key stores across requests
+- _(auth)_[**breaking**] Validate Forge trust configuration
+- _(auth)_[**breaking**] Redact forwarded OAuth tokens
+- _(auth)_[**breaking**] Reserve 502 for JWKS retrieval failures
+- _(auth)_[**breaking**] Return generic authentication failures
+
+### 📚 Documentation
+
+- Document agent verification commands
+- Consolidate Forge Remote capability specs
+- _(glossary)_Define Remote Authentication Outcome
+- _(auth)_Document Remote Authentication Failures and outcomes
+
+### ⚙️ Miscellaneous Tasks
+
+- _(changelog)_Rework changelog generation
+- _(devtools)_Enforce dependency bans with fallow
+
 ## [unreleased]
 
 ### 🚀 Features
