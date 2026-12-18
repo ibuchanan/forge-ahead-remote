@@ -14,23 +14,3 @@ describe("package export map", () => {
     expect(Object.keys(packageJson.exports)).toContain("./logging");
   });
 });
-
-const FORBIDDEN_RUNTIME_DEPENDENCIES = [
-  "express",
-  "fastify",
-  "hono",
-  "@forge/api",
-  "@forge/kvs",
-  "@forge-ahead/atlassian-api-types",
-  "@forge-ahead/logging",
-];
-
-describe("package runtime dependencies", () => {
-  it("does not depend on web frameworks, Forge packages, or logging", () => {
-    const dependencyNames = Object.keys(packageJson.dependencies ?? {});
-
-    for (const forbidden of FORBIDDEN_RUNTIME_DEPENDENCIES) {
-      expect(dependencyNames).not.toContain(forbidden);
-    }
-  });
-});

@@ -1,4 +1,55 @@
 {
-  "entry": ["test/**/*.test.ts"],
-  "ignorePatterns": ["specs/**"]
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "ignoreDependencies": [
+    "hono",
+    "@forge/api",
+    "@forge/kvs",
+    "@forge-ahead/logging"
+  ],
+  "bannedDependencies": {
+    "express": {
+      "reason": "Framework adapters rely on optional peer dependencies, never runtime dependencies (ADR-0010)",
+      "files": ["package.json"],
+      "sections": ["dependencies"]
+    },
+    "fastify": {
+      "reason": "Framework adapters rely on optional peer dependencies, never runtime dependencies (ADR-0010)",
+      "files": ["package.json"],
+      "sections": ["dependencies"]
+    },
+    "hono": {
+      "reason": "Core stays sans-I/O and framework-neutral; frameworks, storage, logging and runtime belong in applications or Remote Extension Packages (ADR-0010)",
+      "files": ["package.json"],
+      "sections": ["dependencies"]
+    },
+    "@forge/api": {
+      "reason": "Core stays sans-I/O and framework-neutral; frameworks, storage, logging and runtime belong in applications or Remote Extension Packages (ADR-0010)",
+      "files": ["package.json"],
+      "sections": ["dependencies"]
+    },
+    "@forge/kvs": {
+      "reason": "Core stays sans-I/O and framework-neutral; frameworks, storage, logging and runtime belong in applications or Remote Extension Packages (ADR-0010)",
+      "files": ["package.json"],
+      "sections": ["dependencies"]
+    },
+    "@forge-ahead/atlassian-api-types": {
+      "reason": "Core stays sans-I/O and framework-neutral; frameworks, storage, logging and runtime belong in applications or Remote Extension Packages (ADR-0010)",
+      "files": ["package.json"],
+      "sections": ["dependencies"]
+    },
+    "@forge-ahead/logging": {
+      "reason": "Core does not depend on logging; see the Remote Logging Subpath (ADR-0010, ADR-0031)",
+      "files": ["package.json"],
+      "sections": ["dependencies"]
+    }
+  },
+  "health": {
+    "thresholdOverrides": [
+      {
+        "files": ["test/**/*.test.ts"],
+        "maxUnitSize": 1000,
+        "reason": "describe() blocks span whole suites; keep large-function findings focused on src/"
+      }
+    ]
+  }
 }

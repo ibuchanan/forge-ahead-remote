@@ -27,5 +27,7 @@ lint:
       run: npm run lint:check
     format:
       run: npm run format:check
+    policy:
+      run: npm run policy:check
     typecheck:
       run: npm run typecheck
